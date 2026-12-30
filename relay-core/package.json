@@ -1,0 +1,10 @@
+{
+  "name": "legalai-relay-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "طبقة النقل والتخزين القابلة للفصل: تسمية المستندات، الطابور، التوكن، بوابة المحامين. مفيش واجهة ولا اعتماد على التطبيق.",
+  "scripts": {
+    "test": "node --test 'test/*.test.mjs'"
+  }
+}
