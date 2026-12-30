@@ -37,6 +37,7 @@ import {
 } from '../lib/meshLinkClient';
 import { channelCorrectionFrom, clearHubIdentityToken, deviceChannelHeaders, hubHeaders, readHubIdentity, rememberDeviceChannel } from '../auth/hubClient';
 import { getHubBaseUrl, isGmHostMode, isNativeShell, isOfficeHostEdition } from '../lib/hubEndpoint';
+import { isUnpairedNativeDevice as isUnpairedNativeDeviceByLink } from '../lib/officeLink';
 import {
   saveSyncDiagnostic,
   financeApplyTrace,
@@ -260,10 +261,11 @@ function syncAuthHeaders(): Record<string, string> {
  */
 function isUnpairedNativeDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  const isElectronDesktop = Boolean((window as any).hostApi?.isElectron || (window as any).hostApi?.getAllData);
-  if (isElectronDesktop) return false;
-  if (!isNativeShell()) return false;
-  return !readHubIdentity()?.token;
+  return isUnpairedNativeDeviceByLink({
+    isDesktopShell: Boolean((window as any).hostApi?.isElectron || (window as any).hostApi?.getAllData),
+    isNativeShell: isNativeShell(),
+    hasPairingToken: Boolean(readHubIdentity()?.token),
+  });
 }
 
 export interface OfficeSyncStep {
