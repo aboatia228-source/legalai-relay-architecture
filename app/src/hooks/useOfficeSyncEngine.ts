@@ -259,7 +259,7 @@ function syncAuthHeaders(): Record<string, string> {
  * جهاز موبايل غير مربوط: يعمل محلياً فقط. لا نداءات للمكتب ولا رسائل خطأ —
  * أول ما يتربط يصبح عنده توكن ويبدأ التزامن بهويته.
  */
-function isUnpairedNativeDevice(): boolean {
+function officeLinkIsLocal(): boolean {
   if (typeof window === 'undefined') return false;
   return isUnpairedNativeDeviceByLink({
     isDesktopShell: Boolean((window as any).hostApi?.isElectron || (window as any).hostApi?.getAllData),
@@ -1434,7 +1434,7 @@ export function useOfficeSyncEngine({
         ? financeDecision.rows.filter(row => row?.scope !== 'field')
         : financeDecision.rows;
       // المكتب هو مصدر الحقيقة: جهاز المكتب نفسه يدفع نسخته للمكتب كذلك.
-      if (isUnpairedNativeDevice()) return;
+      if (officeLinkIsLocal()) return;
       const officeWrite = isOfficeHostEdition();
       const writeStarted = Date.now();
       try {
@@ -1726,7 +1726,7 @@ export function useOfficeSyncEngine({
       if (!isManual && Date.now() < syncPausedUntilRef.current) return;
       isSyncInFlightRef.current = true;
 
-      if (isUnpairedNativeDevice()) {
+      if (officeLinkIsLocal()) {
         // جهاز محلي بلا ربط: لا مزامنة ولا رسائل خطأ.
         setSyncStatus('idle');
         isSyncInFlightRef.current = false;
@@ -2364,7 +2364,7 @@ export function useOfficeSyncEngine({
         typeof window !== 'undefined' &&
         Boolean((window as any).hostApi?.isElectron || (window as any).hostApi?.getAllData);
       if (!isElectronDesktop && typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
-        if (isUnpairedNativeDevice()) return;
+        if (officeLinkIsLocal()) return;
         try {
           lastPullFinishedAt = Date.now();
           const resp = await fetch(syncPullUrl(), { headers: syncAuthHeaders() });
