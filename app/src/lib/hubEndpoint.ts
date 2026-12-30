@@ -53,6 +53,9 @@ export function currentAppRole(): AppRole {
   appRoleFact = resolveAppRole({
     shellKind: runtime && typeof runtime.kind === 'string' ? runtime.kind : null,
     storedRole,
+    // مفيش دور افتراضي مفروض على كل تليفون: تليفون جديد بيتعرّف مديراً عاماً
+    // بقرار صريح (تفعيل على الجهاز) أو بيربط كجهاز محامي. الدور الافتراضي
+    // الخفي كان هيخلي أي تليفون ياخد صلاحيات المكتب من غير ما حد يقرر.
   });
   return appRoleFact;
 }

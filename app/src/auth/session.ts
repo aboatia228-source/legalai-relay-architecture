@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_BRANCH_ID, normalizeRole, type RoleProfile, type UserRole } from './roles';
 import { hubBindLocalOwner, hubClaimOwner, hubHealth, hubHealthContract, hubWhoami } from './hubClient';
-import { getHubBaseUrl, isExplicitDeviceRuntime, isNativeShell, isOfficeHostEdition, ensureOfficeUiSecret } from '../lib/hubEndpoint';
+import { getHubBaseUrl, isExplicitDeviceRuntime, isGmHostMode, isNativeShell, isOfficeHostEdition, ensureOfficeUiSecret } from '../lib/hubEndpoint';
+import { gmHostProfile } from '../lib/gmHost';
 import { isDemoMode, demoProfile } from '../demo/demoMode';
 // موديول افتراضي: في نسخة الإصدار بيرجع null، فالمسار بيتشال من الحزمة.
 import { roleEntry } from 'virtual:legalai-test-role-entry';
@@ -157,6 +158,29 @@ function officeRefusalMessage(code: string, serverMessage?: string): string {
   return code ? `${body} (${code})` : body;
 }
 
+/**
+ * جلسة تطبيق المدير العام: هو المكتب، فمابيستناش هب يثبت هويته.
+ *
+ * الفرق عن جهاز محامي غير مربوط: المحامي بيتوقف على شاشة ربط، والمدير العام
+ * بيفتح على مخزنه هو بصلاحية كاملة. لو حطّينا الاتنين في مسار واحد، تطبيق
+ * المدير العام كان بيقف على بوابة أجهزة ومفيش مكتب يربطه بيه.
+ */
+function gmHostSessionState(): SessionState {
+  const profile = gmHostProfile();
+  return {
+    ...EMPTY_STATE,
+    status: 'ready',
+    profile,
+    authUser: { uid: profile.uid, email: null, displayName: profile.displayName || null, photoURL: null },
+    hubAvailable: false,
+    hubClaimed: true,
+    offline: true,
+    localOnly: true,
+    error: null,
+    detail: null,
+  };
+}
+
 export function useSession(): SessionController {
   // Offline-first: a paired device opens from its cached profile right away and
   // only asks the hub in the background. The gate never blocks a paired device.
@@ -214,6 +238,10 @@ export function useSession(): SessionController {
     if (isOfficeHostEdition()) {
       // نسخة المكتب تنتظر تحقق /api/access/whoami ولا تنشئ جلسة وهمية قبل مصادقة الخادم.
       return EMPTY_STATE;
+    }
+    if (isGmHostMode()) {
+      // تطبيق المدير العام: مخزنه على الجهاز، فبيفتح على طول.
+      return gmHostSessionState();
     }
     if (isNativeShell() || isExplicitDeviceRuntime()) {
       // جهاز لسه ما اتربطش: شاشة الربط. مفيش «مكتب محلي» بصلاحية مدير عام.
@@ -389,6 +417,13 @@ export function useSession(): SessionController {
     }
     const health = capped?.health || { available: false, apiVersion: 0, capabilities: [], claimed: false, mode: 'off', status: 0 };
     const who = capped?.who || { available: false, claimed: false, profile: null, capabilities: [] } as any;
+
+    // تطبيق المدير العام: مفيش مكتب أعلى منه يثبت هويته، ومفيش شاشة ربط توقفه.
+    // الجلسة محلية وثابتة — بياناته على الجهاز وصلاحياته كاملة.
+    if (isGmHostMode()) {
+      setState(gmHostSessionState());
+      return;
+    }
 
     // Hub unreachable but this device was paired before: stay in the app.
     if (!isOfficeHostEdition() && !health.available && !who.available && cachedBefore && !cachedBefore.disabled) {

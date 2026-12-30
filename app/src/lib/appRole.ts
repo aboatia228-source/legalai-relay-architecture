@@ -23,6 +23,12 @@ export interface RoleFacts {
   pairedAsLawyer?: boolean;
   /** اختيار المستخدم في شاشة أول فتح */
   chosenRole?: string | null;
+  /**
+   * دور التطبيق الافتراضي لما مفيش اختيار ولا دور محفوظ. النسخة اللي
+   * بتبني تطبيق المدير العام بتمرر `office_host`، والنسخة القديمة تسيبها
+   * فاضية فتقع على «محامي» زي ما كانت.
+   */
+  defaultRole?: AppRole | null;
 }
 
 const ROLES: AppRole[] = ['office_desktop', 'office_host', 'lawyer_device'];
@@ -40,6 +46,7 @@ export function resolveAppRole(facts: RoleFacts): AppRole {
   if (isAppRole(facts.chosenRole)) return facts.chosenRole;
   if (isAppRole(facts.storedRole)) return facts.storedRole;
   if (facts.shellKind === 'office') return 'office_desktop';
+  if (isAppRole(facts.defaultRole)) return facts.defaultRole;
   if (facts.pairedAsLawyer) return 'lawyer_device';
   return 'lawyer_device';
 }

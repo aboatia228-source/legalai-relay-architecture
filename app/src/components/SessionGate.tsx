@@ -3,7 +3,7 @@ import { Scale, ShieldCheck, AlertTriangle, Loader2, Copy, Check, RefreshCw, Rot
 import type { SessionController } from '../auth/session';
 import { ensureDeviceId } from '../auth/hubClient';
 import { machineNameOf } from '../lib/deviceIdentity';
-import { getHubBaseUrl, isExplicitDeviceRuntime, isNativeShell, isOfficeHostEdition } from '../lib/hubEndpoint';
+import { getHubBaseUrl, isExplicitDeviceRuntime, isGmHostMode, isNativeShell, isOfficeHostEdition } from '../lib/hubEndpoint';
 import { APP_VERSION } from '../lib/appVersion';
 import { DevicePairingScreen } from './DevicePairingScreen';
 import { PairingForm } from './PairingForm';
@@ -71,7 +71,8 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
   const [pairStuck, setPairStuck] = React.useState<string>('');
   // شجرة المكتب: مفيش نسخة تانية ومفيش ربط بجهاز مكتب — الجهاز ده هو المكتب.
   // الهوية الصريحة (appRuntime.kind) لها الأولوية: 'office' مكتب، و'device' ليس مكتباً أبداً.
-  const isOfficePc = isOfficeHostEdition() || (!isExplicitDeviceRuntime() && !isNativeShell() && !getHubBaseUrl());
+  // تطبيق المدير العام هو المكتب كمان: ما يشوفش بوابة أجهزة ولا خانات ربط.
+  const isOfficePc = isOfficeHostEdition() || isGmHostMode() || (!isExplicitDeviceRuntime() && !isNativeShell() && !getHubBaseUrl());
 
   /** Clears a stale service worker + caches, then reloads: the usual fix for a
    *  browser that is still showing an older shell than the hub it talks to. */

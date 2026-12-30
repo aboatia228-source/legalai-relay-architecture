@@ -36,7 +36,7 @@ import {
   rejectPendingSubmission,
 } from '../lib/meshLinkClient';
 import { channelCorrectionFrom, clearHubIdentityToken, deviceChannelHeaders, hubHeaders, readHubIdentity, rememberDeviceChannel } from '../auth/hubClient';
-import { getHubBaseUrl, isNativeShell, isOfficeHostEdition } from '../lib/hubEndpoint';
+import { getHubBaseUrl, isGmHostMode, isNativeShell, isOfficeHostEdition } from '../lib/hubEndpoint';
 import {
   saveSyncDiagnostic,
   financeApplyTrace,
@@ -344,7 +344,11 @@ export function useOfficeSyncEngine({
   // لسه ما وصلناش سجلات من المكتب في الجلسة دي: الشاشة بتقول «بيجهّز» بدل ما تبان
   // مكتب فاضي (الفرق بين «بيحمّل» و«بياناتك ضاعت»).
   // نسخة المكتب: مفيش «استنى أول سحب» — المخزن بيفتح على طول.
-  const [firstLoadPending, setFirstLoadPending] = React.useState(() => !isOfficeHostEdition());
+  // تطبيق المدير العام: مخزنه على الجهاز نفسه ومفيش هب مستني عليه، فالشاشة
+  // بتفتح على طول. المزامنة مع المكتب (لما يبقى متاح) مش بتوقف الفتح.
+  const [firstLoadPending, setFirstLoadPending] = React.useState(
+    () => !isOfficeHostEdition() && !isGmHostMode()
+  );
   // المكتب ممكن يكون مقفول أو الشبكة مقطوعة: الجهاز ما يقعدش على شاشة التحضير
   // للأبد. بعد 8 ثواني بندخل الشل بالبيانات المحلية، والمزامنة تكمّل لما ترجع.
   // القاعدة: كل جهاز بيسجّل لوحده — المحامي في المحكمة مش هيستنى المكتب.
