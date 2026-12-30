@@ -12,6 +12,8 @@
  * rest of the code keeps using plain relative paths.
  */
 
+import { APP_ROLE_KEY, resolveAppRole, type AppRole } from './appRole';
+
 const HUB_URL_KEY = 'legalai_hub_url';
 
 export function normalizeHubUrl(value: string): string {
@@ -32,18 +34,55 @@ export function normalizeHubUrl(value: string): string {
  * التخزين المحلي — وده اللي كان بيخلي الشريط يقول «متصل بالمكتب» على المكتب.
  */
 let officeHostEditionFact: boolean | null = null;
+let appRoleFact: AppRole | null = null;
+
+/**
+ * دور التطبيق الفعلي. القشرة بتقول نوعها، والدور المحفوظ بيغلب، والترحيل
+ * في appRole.ts بيضمن إن مفيش جهاز موجود بيتغيّر معناه لوحده.
+ */
+export function currentAppRole(): AppRole {
+  if (typeof window === 'undefined') return 'lawyer_device';
+  if (appRoleFact) return appRoleFact;
+  const runtime = (window as any).appRuntime;
+  let storedRole: string | null = null;
+  try {
+    storedRole = window.localStorage ? window.localStorage.getItem(APP_ROLE_KEY) : null;
+  } catch {
+    storedRole = null;
+  }
+  appRoleFact = resolveAppRole({
+    shellKind: runtime && typeof runtime.kind === 'string' ? runtime.kind : null,
+    storedRole,
+  });
+  return appRoleFact;
+}
+
+/** للاختبارات والقياس: تثبيت الدور صريحاً. */
+export function setAppRoleForTests(role: AppRole | null): void {
+  appRoleFact = role;
+  officeHostEditionFact = role ? role === 'office_desktop' : null;
+}
+
+/** تطبيق المدير العام: هو المكتب للمحامين، ومخزنه على الجهاز. */
+export function isGmHostMode(): boolean {
+  return currentAppRole() === 'office_host';
+}
+
+/** نسخة المكتب على الكمبيوتر: مخزنها الهب، ومفيش كاش محلي. */
 export function isOfficeHostEdition(): boolean {
   if (typeof window === 'undefined') return false;
   if (officeHostEditionFact !== null) return officeHostEditionFact;
   // الهوية الصريحة اللي بتضبطها قشرة سطح المكتب هي المصدر الأول.
   const runtime = (window as any).appRuntime;
-  if (runtime && typeof runtime.kind === 'string') {
-    officeHostEditionFact = runtime.kind === 'office';
+  if (runtime && typeof runtime.kind === 'string' && runtime.kind !== 'office') {
+    // قشرة تليفون: الدور هو اللي بيحدد، مش القشرة.
+    officeHostEditionFact = false;
     return officeHostEditionFact;
   }
   // توافق مع القشرة/الاختبارات القديمة لحد ما كل القراءات تتحوّل لطبقة الهوية.
   const api = (window as any).hostApi;
-  officeHostEditionFact = Boolean(api && (api.isElectron === true || api.getAllData || api.openPdf));
+  const shellIsDesktop = Boolean(api && (api.isElectron === true || api.getAllData || api.openPdf));
+  officeHostEditionFact = currentAppRole() === 'office_desktop' || (shellIsDesktop && currentAppRole() !== 'office_host');
   return officeHostEditionFact;
 }
 
