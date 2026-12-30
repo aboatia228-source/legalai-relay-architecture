@@ -1,0 +1,21 @@
+{
+  "functions": [
+    "dataDir",
+    "ensureModel",
+    "modelPath",
+    "probeHealth",
+    "runtimeRoot",
+    "serverDir",
+    "spawnServer",
+    "statePath",
+    "waitHealth",
+    "writeState"
+  ],
+  "components": [],
+  "routes": [],
+  "settings": [],
+  "text": [],
+  "functions_reason": {
+  },
+  "_note": "استثناء مؤقت بموافقة صاحب المكتب (23 ديسمبر): أسماء الدوال بالظبط، مفيش wildcard ولا ملف كامل. أي تكرار مانع جديد ما يتضافش هنا — يتصلح أو يرجع للـparent."
+}
