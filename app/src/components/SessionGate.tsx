@@ -17,6 +17,7 @@ import { shouldAskFirstRunRole } from '../lib/firstRunRole';
 import { bootLog } from '../lib/bootLog';
 import { APP_VERSION } from '../lib/appVersion';
 import { DevicePairingScreen } from './DevicePairingScreen';
+import { LawyerEntryGate } from './LawyerEntryGate';
 import { PairingForm } from './PairingForm';
 
 interface Props {
@@ -358,9 +359,10 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
     );
   }
 
-  // جهاز (موبايل): الربط بالمكتب هو الدخول. من غيره مفيش أي صلاحية.
+  // جهاز (موبايل): طريقتين للدخول — تليفون المدير العام أو جهاز المكتب.
+  // الاتنين بيفتحوا البرنامج على مخزن الجهاز، والمكتب مش شرط لدخول المحامي.
   if (isNativeShell()) {
-    return card(<DevicePairingScreen onLinked={() => void run(session.refresh)} />);
+    return card(<LawyerEntryGate onLinked={() => void run(session.refresh)} />);
   }
 
   // جهاز كمبيوتر مش مربوط: البوابة نفسها لازم تحمل نموذج الربط. قبل كده كان

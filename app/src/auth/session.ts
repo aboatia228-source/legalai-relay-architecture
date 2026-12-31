@@ -11,6 +11,8 @@ import { DEFAULT_BRANCH_ID, normalizeRole, type RoleProfile, type UserRole } fro
 import { hubBindLocalOwner, hubClaimOwner, hubHealth, hubHealthContract, hubWhoami } from './hubClient';
 import { getHubBaseUrl, isExplicitDeviceRuntime, isGmHostMode, isNativeShell, isOfficeHostEdition, ensureOfficeUiSecret } from '../lib/hubEndpoint';
 import { gmHostProfile } from '../lib/gmHost';
+import { readRelayLink } from '../lib/relayClient';
+import { relayLawyerProfile } from '../lib/lawyerEntry';
 import { isDemoMode, demoProfile } from '../demo/demoMode';
 // موديول افتراضي: في نسخة الإصدار بيرجع null، فالمسار بيتشال من الحزمة.
 import { roleEntry } from 'virtual:legalai-test-role-entry';
@@ -181,6 +183,29 @@ function gmHostSessionState(): SessionState {
   };
 }
 
+/**
+ * جلسة المحامي اللي داخل بربط تليفون المدير العام.
+ *
+ * الجهاز ده بيعمل محلياً على مخزنه هو: مفيش مكتب فوقه، ومفيش نداء لأي مكتب.
+ * الربط بتليفون المدير العام هو اللي بيفتح البرنامج، والمكتب يبقى اختياري
+ * بعدين من شاشة المزامنة لو حب.
+ */
+function relayLocalSessionState(link: ReturnType<typeof readRelayLink>): SessionState {
+  const profile = relayLawyerProfile(link as any);
+  return {
+    ...EMPTY_STATE,
+    status: 'ready',
+    profile,
+    authUser: { uid: profile.uid, email: null, displayName: profile.displayName || null, photoURL: null },
+    hubAvailable: false,
+    hubClaimed: false,
+    offline: true,
+    localOnly: true,
+    error: null,
+    detail: null,
+  };
+}
+
 export function useSession(): SessionController {
   // Offline-first: a paired device opens from its cached profile right away and
   // only asks the hub in the background. The gate never blocks a paired device.
@@ -244,6 +269,9 @@ export function useSession(): SessionController {
       return gmHostSessionState();
     }
     if (isNativeShell() || isExplicitDeviceRuntime()) {
+      // مربوط بتليفون المدير العام: بيدخل على مخزنه هو، من غير أي نداء لمكتب.
+      const relayLink = readRelayLink();
+      if (relayLink) return relayLocalSessionState(relayLink);
       // جهاز لسه ما اتربطش: شاشة الربط. مفيش «مكتب محلي» بصلاحية مدير عام.
       return {
         ...EMPTY_STATE,
@@ -390,6 +418,15 @@ export function useSession(): SessionController {
     if (isOfficeHostEdition()) {
       await refreshOffice();
       return;
+    }
+    // محامي داخل بربط تليفون المدير العام: مفيش مكتب في المسار خالص، فما
+    // بنبعتش ولا نداء واحد للمكتب. الحارس ده قبل أي فحص عن قصد.
+    if (!isOfficeHostEdition() && !isGmHostMode()) {
+      const relayLink = readRelayLink();
+      if (relayLink && !readCachedProfile()) {
+        setState(relayLocalSessionState(relayLink));
+        return;
+      }
     }
     const cachedBefore = readCachedProfile();
     // سقف زمني للفحص كله: الفحص بيرجع بعد 5 ثواني مهما حصل (و20 ثانية في
