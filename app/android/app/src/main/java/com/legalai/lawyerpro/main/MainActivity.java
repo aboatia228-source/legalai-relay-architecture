@@ -65,6 +65,41 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    /**
+     * الـWebView بياخد التركيز بنفسه عند الفتح.
+     *
+     * من غير كده أول لمسة على أي زرار بتتصرف على إنها «إدخال التركيز» للـWebView،
+     * فالزرار ما بيتضغطش — على محاكي بطيء شوفناها بعينها: لمسة على منطقة ميتة
+     * الأول، وبعدها الزرار بيشتغل من أول مرة. على تليفون حقيقي ده معناه إن أول
+     * ضغطة بعد فتح شاشة أو بعد كيبورد/منيو نظام ممكن تضيع.
+     *
+     * التركيز هنا سلوك محفوظ: مفيش شاشة بتتغير، الضغطة بس بتوصل لصاحبها.
+     */
+    private void focusWebView() {
+        try {
+            if (getBridge() == null) return;
+            WebView webView = getBridge().getWebView();
+            if (webView == null) return;
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
+            if (!webView.hasFocus()) webView.requestFocus();
+        } catch (Exception ignored) {
+            /* التركيز مش حرج: أسوأ حالة إن أول لمسة تضيع زي الأول */
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        focusWebView();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) focusWebView();
+    }
+
     @Override
     public void onDestroy() {
         // التطبيق بيتقفل: الخدمة الأمامية ما تفضلش شغالة من غير صاحبها.
