@@ -1346,9 +1346,24 @@ export default function App() {
                 على أي إصدار. كان فيه تركيبين تانيين (واحد لجهاز المكتب هنا
                 وواحد جوّه P2pSettingsPanel)، فالكارت كان بيطلع مرتين على نفس
                 الشاشة. */}
+            {/* تليفون المدير العام مش عميل لمكتب على الكمبيوتر: هو المكتب للمحامين.
+                كارت «سيرفر المكتب: فيه مشكلة» كان بيطلع أحمر دايمًا على تليفونه
+                ومعناه غلط — الأحمر هنا بيعلّم المستخدم يتجاهل الأحمر. بنستبدله
+                بسطر بيقول الحقيقة بهدوء. */}
             {activeTab === 'users-sync' && (
               <div className="mx-1 mb-2">
-                <OfficeServerStatus />
+                {isGmHostMode() ? (
+                  <div
+                    data-gm-office-note="1"
+                    dir="rtl"
+                    className="rounded-2xl border border-slate-200/70 bg-white/5 px-3 py-2 text-[11px] leading-6 text-slate-200 dark:border-white/10"
+                  >
+                    التليفون ده هو المكتب بالنسبة للمحامين. ربط جهاز المكتب على الكمبيوتر حاجة منفصلة،
+                    بتظبطها من هنا لما تحتاجها.
+                  </div>
+                ) : (
+                  <OfficeServerStatus />
+                )}
               </div>
             )}
 

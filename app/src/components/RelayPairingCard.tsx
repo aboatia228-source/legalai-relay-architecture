@@ -47,7 +47,7 @@ export const RelayPairingCard: React.FC = () => {
     <div
       data-relay-pairing="1"
       dir="rtl"
-      className="rounded-2xl border border-slate-200/70 bg-white/5 p-4 dark:border-white/10"
+      className="rounded-2xl border border-slate-200/70 bg-slate-900/95 p-4 shadow-lg dark:border-white/10"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-100">
@@ -72,23 +72,23 @@ export const RelayPairingCard: React.FC = () => {
         </p>
       )}
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <div className="rounded-xl border border-slate-200/70 bg-slate-950/40 p-3 dark:border-white/10">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200/70 bg-slate-950 p-3 dark:border-white/10">
           <p className="text-[10px] font-bold text-slate-400">عنوان التليفون</p>
           <p className="mt-1 font-mono text-sm text-slate-100" dir="ltr">
             {address || 'بيتحدد لما الشبكة توصل'}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/70 bg-slate-950/40 p-3 dark:border-white/10">
+        <div className="rounded-xl border border-slate-200/70 bg-slate-950 p-3 dark:border-white/10">
           <p className="text-[10px] font-bold text-slate-400">كود الربط</p>
           <p className="mt-1 font-mono text-lg font-black tracking-widest text-amber-300" dir="ltr">
             {code || '—'}
           </p>
-          <p className="mt-1 text-[10px] text-slate-500">بيتغير بعد كل ربط وبعد 10 دقايق.</p>
+          <p className="mt-1 block text-[10px] leading-5 text-slate-400">بيتغير بعد كل ربط وبعد 10 دقايق.</p>
         </div>
       </div>
 
-      <p className="mt-3 text-[11px] text-slate-300">
+      <p className="mt-3 block text-[11px] leading-6 text-slate-200">
         الأجهزة المربوطة: <span className="font-bold">{devices.length}</span>
         {devices.length > 0 && (
           <span className="text-slate-400">
@@ -96,16 +96,16 @@ export const RelayPairingCard: React.FC = () => {
           </span>
         )}
       </p>
-      <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+      <p className="mt-2 block text-[10px] leading-5 text-slate-400">
         المحامي بيكتب العنوان والكود على تليفونه. كل شغله بيوصل هنا الأول، والمكتب ما بيتكلمش مع المحامي مباشرة.
       </p>
 
       {/* المستندات المستلمة على التليفون وحالتها. «مستلم» معناها وصل هنا ولسه
           ما راحش للمكتب — الشغل واقف على تليفون المدير العام مش على المحامي. */}
-      <div className="mt-3 rounded-xl border border-slate-200/70 bg-slate-950/40 p-3 dark:border-white/10">
+      <div className="mt-3 rounded-xl border border-slate-200/70 bg-slate-950 p-3 dark:border-white/10">
         <p className="text-[10px] font-bold text-slate-400">مستندات مستلمة على التليفون</p>
         {(state?.uploads || []).length === 0 ? (
-          <p className="mt-1 text-[11px] text-slate-500">مفيش مستندات وصلت لسه.</p>
+          <p className="mt-1 block text-[11px] leading-6 text-slate-400">مفيش مستندات وصلت لسه.</p>
         ) : (
           <ul className="mt-1 space-y-1">
             {(state?.uploads || []).slice(-5).reverse().map((upload) => (
