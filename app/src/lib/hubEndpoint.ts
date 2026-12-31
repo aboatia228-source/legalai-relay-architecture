@@ -60,6 +60,30 @@ export function currentAppRole(): AppRole {
   return appRoleFact;
 }
 
+/** الدور المحفوظ على الجهاز، أو null لو الجهاز لسه ما جاوبش سؤال أول فتح. */
+export function readStoredAppRole(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage ? window.localStorage.getItem(APP_ROLE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * حفظ إجابة سؤال أول فتح. بتتكتب مرة واحدة وبعدها هي اللي بتحكم؛ مفيش كود
+ * بيغيّرها لوحده. الشاشة بتعمل reload بعدها عشان القرار يتحسب من أوله.
+ */
+export function storeAppRole(role: AppRole): void {
+  try {
+    window.localStorage.setItem(APP_ROLE_KEY, role);
+  } catch {
+    /* التخزين مش متاح: القرار هيضيع مع إعادة التشغيل، والشاشة هتسأل تاني */
+  }
+  appRoleFact = role;
+  officeHostEditionFact = role === 'office_desktop';
+}
+
 /** للاختبارات والقياس: تثبيت الدور صريحاً. */
 export function setAppRoleForTests(role: AppRole | null): void {
   appRoleFact = role;

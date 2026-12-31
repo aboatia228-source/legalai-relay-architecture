@@ -1,9 +1,20 @@
 import React from 'react';
 import { Scale, ShieldCheck, AlertTriangle, Loader2, Copy, Check, RefreshCw, RotateCcw } from 'lucide-react';
 import type { SessionController } from '../auth/session';
-import { ensureDeviceId } from '../auth/hubClient';
+import { ensureDeviceId, readHubIdentity } from '../auth/hubClient';
 import { machineNameOf } from '../lib/deviceIdentity';
-import { getHubBaseUrl, isExplicitDeviceRuntime, isGmHostMode, isNativeShell, isOfficeHostEdition } from '../lib/hubEndpoint';
+import {
+  getHubBaseUrl,
+  isExplicitDeviceRuntime,
+  isGmHostMode,
+  isNativeShell,
+  isOfficeHostEdition,
+  readStoredAppRole,
+  storeAppRole,
+} from '../lib/hubEndpoint';
+import { readLiveProfile } from '../auth/session';
+import { shouldAskFirstRunRole } from '../lib/firstRunRole';
+import { bootLog } from '../lib/bootLog';
 import { APP_VERSION } from '../lib/appVersion';
 import { DevicePairingScreen } from './DevicePairingScreen';
 import { PairingForm } from './PairingForm';
@@ -52,6 +63,29 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
   const [copied, setCopied] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [showPairing, setShowPairing] = React.useState(false);
+
+  // سؤال أول فتح: بيتسأل مرة واحدة على التثبيت الجديد، والإجابة بتتخزن.
+  // ده مش زرار تبديل — القرار بيتاخد عند التثبيت وبس، وبعد كده الجهاز بيحترمه.
+  const roleQuestion = React.useMemo(
+    () =>
+      shouldAskFirstRunRole({
+        shellIsOfficeDesktop: isOfficeHostEdition(),
+        storedRole: readStoredAppRole(),
+        hasPairingToken: Boolean(readHubIdentity()?.token),
+        hasCachedProfile: Boolean(readLiveProfile()),
+      }),
+    []
+  );
+  const [roleAnswering, setRoleAnswering] = React.useState(false);
+  React.useEffect(() => {
+    if (roleQuestion) bootLog('role-ask-shown');
+  }, [roleQuestion]);
+  const answerRole = (role: 'office_host' | 'lawyer_device') => {
+    setRoleAnswering(true);
+    storeAppRole(role);
+    bootLog(role === 'office_host' ? 'role-answer-gm' : 'role-answer-device');
+    window.location.reload();
+  };
 
   const run = async (action: () => Promise<void>) => {
     setError(null);
@@ -137,6 +171,46 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
       </div>
     </div>
   );
+
+  if (roleQuestion) {
+    return card(
+      <div className="space-y-4" data-role-question="1">
+        <div>
+          <h2 className="text-sm font-bold text-white">التليفون ده بتاع مين؟</h2>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
+            السؤال بيتسأل مرة واحدة عند التثبيت، والإجابة بتتحفظ على الجهاز. مفيش حاجة هتغيّرها لوحدها بعد كده.
+          </p>
+        </div>
+        <button
+          type="button"
+          data-role-choice="gm"
+          disabled={roleAnswering}
+          onClick={() => answerRole('office_host')}
+          className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-3 text-right text-xs font-bold text-slate-950 hover:from-amber-400 hover:to-amber-500 disabled:opacity-60"
+        >
+          <span className="block">تليفون المدير العام</span>
+          <span className="mt-0.5 block text-[10px] font-normal text-slate-900/80">
+            هو المكتب بالنسبة للمحامين، وبيشتغل ببياناته على الجهاز نفسه.
+          </span>
+        </button>
+        <button
+          type="button"
+          data-role-choice="device"
+          disabled={roleAnswering}
+          onClick={() => answerRole('lawyer_device')}
+          className="w-full rounded-xl border border-slate-200/70 px-4 py-3 text-right text-xs font-bold text-slate-200 hover:bg-white/5 disabled:opacity-60 dark:border-white/10"
+        >
+          <span className="block">جهاز محامي</span>
+          <span className="mt-0.5 block text-[10px] font-normal text-slate-400">
+            بيتربط بمكتب بكود ربط، وبياخد صلاحياته من المكتب.
+          </span>
+        </button>
+        <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+          جهاز لسه ما اتجاوبش السؤال ده بيفضل على بياناته هو بس، وما بيسحبش أي بيانات من أي مكتب.
+        </p>
+      </div>
+    );
+  }
 
   if (state.status === 'loading') {
     return card(
