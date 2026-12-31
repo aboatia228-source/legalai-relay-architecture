@@ -141,7 +141,9 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
 
   // قاعدة صلبة: نسخة المكتب ما بتعرضش شاشة ربط عميل أبداً — مهما كانت حالة
   // الجلسة. هي المكتب، فبتجهّز نفسها مديراً عاماً.
-  const card = (children: React.ReactNode) => (
+  // عنوان البطاقة: السؤال الأول ما يلبسش عنوان «دخول الأجهزة»، لأن الشاشة
+  // دي مش بوابة ربط — هي سؤال هوية الجهاز قبل أي بوابة.
+  const card = (children: React.ReactNode, header?: { title: string; subtitle: string }) => (
     <div
       className="h-[100dvh] w-full overflow-y-auto flex bg-[color:var(--app-bg)] text-slate-100 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
       dir="rtl"
@@ -153,10 +155,10 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
           </div>
           <div>
             <h1 className="text-base font-black text-slate-100">
-              {isOfficePc ? 'Mohamoun — جهاز المكتب' : 'Mohamoun — دخول الأجهزة'}
+              {header?.title || (isOfficePc ? 'Mohamoun — جهاز المكتب' : 'Mohamoun — دخول الأجهزة')}
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isOfficePc ? 'جهاز المكتب — سلطة الصلاحيات' : 'الدخول بمسح رمز الربط من جهاز المكتب'}
+              {header?.subtitle || (isOfficePc ? 'جهاز المكتب — سلطة الصلاحيات' : 'الدخول بمسح رمز الربط من جهاز المكتب')}
               <span className="text-slate-600 dark:text-slate-400" dir="ltr"> · {APP_VERSION}</span>
             </p>
           </div>
@@ -175,12 +177,9 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
   if (roleQuestion) {
     return card(
       <div className="space-y-4" data-role-question="1">
-        <div>
-          <h2 className="text-sm font-bold text-white">التليفون ده بتاع مين؟</h2>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-            السؤال بيتسأل مرة واحدة عند التثبيت، والإجابة بتتحفظ على الجهاز. مفيش حاجة هتغيّرها لوحدها بعد كده.
-          </p>
-        </div>
+        <p className="text-[11px] leading-relaxed text-slate-300">
+          السؤال بيتسأل مرة واحدة عند التثبيت، والإجابة بتتحفظ على الجهاز. مفيش حاجة هتغيّرها لوحدها بعد كده.
+        </p>
         <button
           type="button"
           data-role-choice="gm"
@@ -208,7 +207,8 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
         <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
           جهاز لسه ما اتجاوبش السؤال ده بيفضل على بياناته هو بس، وما بيسحبش أي بيانات من أي مكتب.
         </p>
-      </div>
+      </div>,
+      { title: 'Mohamoun — أول فتح', subtitle: 'التليفون ده تليفون المدير العام ولا جهاز محامي؟' }
     );
   }
 
