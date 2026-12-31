@@ -185,10 +185,10 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
           data-role-choice="gm"
           disabled={roleAnswering}
           onClick={() => answerRole('office_host')}
-          className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-3 text-right text-xs font-bold text-slate-950 hover:from-amber-400 hover:to-amber-500 disabled:opacity-60"
+          className="w-full rounded-xl bg-amber-500 px-4 py-3 text-right text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
         >
           <span className="block">تليفون المدير العام</span>
-          <span className="mt-0.5 block text-[10px] font-normal text-slate-900/80">
+          <span className="mt-0.5 block text-[10px] font-semibold text-slate-900/80">
             هو المكتب بالنسبة للمحامين، وبيشتغل ببياناته على الجهاز نفسه.
           </span>
         </button>
@@ -197,7 +197,7 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
           data-role-choice="device"
           disabled={roleAnswering}
           onClick={() => answerRole('lawyer_device')}
-          className="w-full rounded-xl border border-slate-200/70 px-4 py-3 text-right text-xs font-bold text-slate-200 hover:bg-white/5 disabled:opacity-60 dark:border-white/10"
+          className="w-full rounded-xl border border-slate-200/70 bg-white/5 px-4 py-3 text-right text-xs font-bold text-slate-100 hover:bg-white/10 disabled:opacity-60 dark:border-white/10"
         >
           <span className="block">جهاز محامي</span>
           <span className="mt-0.5 block text-[10px] font-normal text-slate-400">
