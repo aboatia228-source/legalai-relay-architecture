@@ -3,6 +3,7 @@ import { UI } from './lib/uiText';
 import { getOfficeCacheReadFailure } from './renderer/core/officeCache';
 import { getSecureStoreInitError } from './lib/secureStore';
 import React, { useState, useEffect } from 'react';
+import { startRelayServerForGm } from './lib/relayServer';
 import { createPortal } from 'react-dom';
 import { CaseItem, TabId, DEFAULT_UI_ZOOM } from './types';
 import type { ExecutionItem, NoteItem, Session } from './types';
@@ -117,6 +118,12 @@ export default function App() {
   // ميداني من الكمبيوتر، لازم يتنسب للمستخدم اللي على الجهاز نفسه — مش لكيان
   // «المكتب» — عشان يتحسب في مصروفاته هو وفي إجمالي المحامي الصح.
   const [deskUserProfile, setDeskUserProfile] = useState<RoleProfile | null>(null);
+  // تليفون المدير العام بيخدم المحامين بنفسه: بنشغّل خادم الريلاي مرة واحدة
+  // على الإقلاع. غيره من الأجهزة ما بيفتحش خادم — القرار في shouldRunRelayServer.
+  useEffect(() => {
+    void startRelayServerForGm();
+  }, []);
+
   // جهاز المكتب بيتعرف من هويته اللي الهب رجّعها، مش من معرّف مستخدم ثابت.
   const officeDeviceIdentity = session.state.officeIdentity || null;
   useEffect(() => {

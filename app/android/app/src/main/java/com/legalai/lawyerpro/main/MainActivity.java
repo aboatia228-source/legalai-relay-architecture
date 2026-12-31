@@ -44,6 +44,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BarcodeScannerPlugin.class);
         registerPlugin(SecureStorePlugin.class);
         registerPlugin(OfficeNoticesPlugin.class);
+        // خادم الريلاي: تليفون المدير العام بيخدم المحامين بنفسه (شوف RelayServer).
+        registerPlugin(RelayServerPlugin.class);
         super.onCreate(savedInstanceState);
 
         // وصل المكتب في الخلفية: الخدمة الأمامية بتخلي العملية قايمة والشاشة
