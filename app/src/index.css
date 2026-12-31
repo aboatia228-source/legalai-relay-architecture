@@ -2658,3 +2658,33 @@ html.floor-tint-soft .app-zoom-root {
   .liquid-glass-card:has(> .pairing-gate) h1 { font-size: 0.9rem !important; }
   .liquid-glass-card:has(> .pairing-gate) .w-11 { width: 2rem !important; height: 2rem !important; }
 }
+
+/* ============================================================================
+   الأزرار والواجهة مش نص بيتحدد — ٣١ ديسمبر ٢٠٢٦
+   لمسة بطيئة على زرار كانت بتحدد نص الزرار وتفتح Copy / Share / Select all بدل
+   ما تنفّذ الأمر. على تليفون أبطأ من المحاكي ده بيحصل أكتر، والمستخدم بيلاقي
+   منيو نسخ بدل اللي طلبه. النص اللي بيتحدد هو اللي المفروض يتحدد بس: الخانات،
+   والمحرر، وأي حاجة معلّمة .selectable.
+   ============================================================================ */
+button,
+[role='button'],
+nav,
+header,
+footer,
+.app-chrome,
+.app-chrome * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'],
+.selectable,
+.selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
