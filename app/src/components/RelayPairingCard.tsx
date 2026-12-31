@@ -99,6 +99,26 @@ export const RelayPairingCard: React.FC = () => {
       <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
         المحامي بيكتب العنوان والكود على تليفونه. كل شغله بيوصل هنا الأول، والمكتب ما بيتكلمش مع المحامي مباشرة.
       </p>
+
+      {/* المستندات المستلمة على التليفون وحالتها. «مستلم» معناها وصل هنا ولسه
+          ما راحش للمكتب — الشغل واقف على تليفون المدير العام مش على المحامي. */}
+      <div className="mt-3 rounded-xl border border-slate-200/70 bg-slate-950/40 p-3 dark:border-white/10">
+        <p className="text-[10px] font-bold text-slate-400">مستندات مستلمة على التليفون</p>
+        {(state?.uploads || []).length === 0 ? (
+          <p className="mt-1 text-[11px] text-slate-500">مفيش مستندات وصلت لسه.</p>
+        ) : (
+          <ul className="mt-1 space-y-1">
+            {(state?.uploads || []).slice(-5).reverse().map((upload) => (
+              <li key={upload.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-200">
+                <span className="truncate" dir="auto">{upload.fileName}</span>
+                <span className="shrink-0 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                  {upload.state === 'received' ? 'مستلم' : upload.state}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 };

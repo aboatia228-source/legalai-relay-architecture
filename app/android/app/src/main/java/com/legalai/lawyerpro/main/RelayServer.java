@@ -45,6 +45,8 @@ public final class RelayServer {
     private static String pairingCode = "";
     private static long codeIssuedAt = 0L;
     private static final JSONArray devices = new JSONArray();
+    private static final JSONArray uploads = new JSONArray();
+    private static final String UPLOADS_DIR = "relay-uploads";
     private static final SecureRandom random = new SecureRandom();
 
     private static ServerSocket serverSocket;
@@ -188,6 +190,7 @@ public final class RelayServer {
             device.put("name", deviceName.isEmpty() ? "جهاز محامي" : deviceName);
             device.put("role", "assistant_lawyer");
             device.put("pairedAt", System.currentTimeMillis());
+            device.put("token", token);
             synchronized (devices) {
                 devices.put(device);
             }
@@ -200,6 +203,102 @@ public final class RelayServer {
         saveState();
         return "{\"ok\":true,\"token\":" + jsonString(token) + ",\"deviceId\":" + jsonString(deviceId)
             + ",\"role\":\"assistant_lawyer\"}";
+    }
+
+    /** التوكن اللي الجهاز بيبعته في الهيدر، أو نص فاضي. */
+    private static String tokenOf(JSONObject headers) {
+        String raw = headers.optString("authorization", "");
+        if (raw == null) return "";
+        String value = raw.trim();
+        if (value.toLowerCase().startsWith("bearer ")) value = value.substring(7).trim();
+        return value;
+    }
+
+    /** الجهاز المربوط صاحب التوكن، أو null لو التوكن مش معروف. */
+    private static JSONObject deviceForToken(String token) {
+        if (token == null || token.isEmpty()) return null;
+        synchronized (devices) {
+            for (int i = 0; i < devices.length(); i++) {
+                JSONObject device = devices.optJSONObject(i);
+                if (device == null) continue;
+                if (token.equals(device.optString("token", ""))) return device;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * استلام مستند من محامي مربوط. الملف بيتحفظ على التليفون نفسه، وحالته
+     * بتبدأ «مستلم» — المكتب ما شافوش لسه. ده كل الفرق: الشغل بيقف هنا.
+     */
+    private static String upload(String token, String body) {
+        JSONObject device = deviceForToken(token);
+        if (device == null) {
+            return "{\"ok\":false,\"error\":\"unauthorized\"}";
+        }
+        String fileName = "";
+        String docType = "";
+        String mimeType = "application/pdf";
+        String data = "";
+        try {
+            JSONObject parsed = new JSONObject(body == null || body.isEmpty() ? "{}" : body);
+            fileName = parsed.optString("fileName", "").trim();
+            docType = parsed.optString("docType", "").trim();
+            mimeType = parsed.optString("mimeType", mimeType);
+            data = parsed.optString("dataBase64", "");
+        } catch (Exception error) {
+            return "{\"ok\":false,\"error\":\"bad_json\"}";
+        }
+        if (data.isEmpty()) return "{\"ok\":false,\"error\":\"empty_file\"}";
+        if (fileName.isEmpty()) return "{\"ok\":false,\"error\":\"missing_name\"}";
+        byte[] bytes;
+        try {
+            bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+        } catch (Exception error) {
+            return "{\"ok\":false,\"error\":\"bad_base64\"}";
+        }
+        if (bytes.length == 0) return "{\"ok\":false,\"error\":\"empty_file\"}";
+        if (bytes.length > 8 * 1024 * 1024) return "{\"ok\":false,\"error\":\"too_large\"}";
+        String id = "up-" + newToken().substring(0, 12);
+        try {
+            if (appContext == null) return "{\"ok\":false,\"error\":\"no_store\"}";
+            File dir = new File(appContext.getFilesDir(), UPLOADS_DIR);
+            if (!dir.exists() && !dir.mkdirs()) return "{\"ok\":false,\"error\":\"no_store\"}";
+            File target = new File(dir, id + ".pdf");
+            FileOutputStream out = new FileOutputStream(target);
+            out.write(bytes);
+            out.close();
+            JSONObject record = new JSONObject();
+            record.put("id", id);
+            record.put("fileName", fileName);
+            record.put("docType", docType);
+            record.put("mimeType", mimeType);
+            record.put("bytes", bytes.length);
+            record.put("receivedAt", System.currentTimeMillis());
+            record.put("deviceId", device.optString("id", ""));
+            record.put("deviceName", device.optString("name", ""));
+            record.put("state", "received");
+            synchronized (uploads) {
+                uploads.put(record);
+            }
+            saveState();
+            Log.i(TAG, "upload stored " + id + " " + bytes.length + " bytes from " + device.optString("id", ""));
+            return "{\"ok\":true,\"id\":" + jsonString(id) + ",\"state\":\"received\",\"bytes\":" + bytes.length + "}";
+        } catch (Exception error) {
+            Log.w(TAG, "upload failed: " + error.getMessage());
+            return "{\"ok\":false,\"error\":\"store_failed\"}";
+        }
+    }
+
+    /** قائمة المستندات المستلمة على التليفون (للمدير العام). */
+    static synchronized String uploadsJson(String token) {
+        if (deviceForToken(token) == null) return "{\"ok\":false,\"error\":\"unauthorized\"}";
+        return "{\"ok\":true,\"uploads\":" + uploads.toString() + "}";
+    }
+
+    /** نفس القائمة للواجهة عبر الجسر، من غير توكن. */
+    static synchronized String uploadsStateJson() {
+        return uploads.toString();
     }
 
     private static String newToken() {
@@ -217,7 +316,8 @@ public final class RelayServer {
             + ",\"port\":" + boundPort
             + ",\"address\":" + jsonString(address())
             + ",\"pairingCode\":" + jsonString(pairingCode)
-            + ",\"devices\":" + devices.toString() + "}";
+            + ",\"devices\":" + devices.toString()
+            + ",\"uploads\":" + uploads.toString() + "}";
     }
 
     private static void saveState() {
@@ -227,6 +327,7 @@ public final class RelayServer {
             state.put("pairingCode", pairingCode);
             state.put("codeIssuedAt", codeIssuedAt);
             state.put("devices", devices);
+            state.put("uploads", uploads);
             File file = new File(appContext.getFilesDir(), STATE_FILE);
             FileOutputStream out = new FileOutputStream(file);
             out.write(state.toString().getBytes(StandardCharsets.UTF_8));
@@ -253,6 +354,12 @@ public final class RelayServer {
             if (stored != null) {
                 synchronized (devices) {
                     for (int i = 0; i < stored.length(); i++) devices.put(stored.optJSONObject(i));
+                }
+            }
+            JSONArray storedUploads = state.optJSONArray("uploads");
+            if (storedUploads != null) {
+                synchronized (uploads) {
+                    for (int i = 0; i < storedUploads.length(); i++) uploads.put(storedUploads.optJSONObject(i));
                 }
             }
         } catch (Exception error) {
@@ -318,13 +425,20 @@ public final class RelayServer {
             int contentLength = 0;
             String line;
             int guard = 0;
+            JSONObject headers = new JSONObject();
             while ((line = readLine(raw)) != null && !line.isEmpty() && guard++ < MAX_HEADER_LINES) {
                 int colon = line.indexOf(':');
                 if (colon <= 0) continue;
                 String name = line.substring(0, colon).trim().toLowerCase();
+                String value = line.substring(colon + 1).trim();
+                try {
+                    headers.put(name, value);
+                } catch (Exception ignored) {
+                    /* هيدر غريب ما يوقفش الطلب */
+                }
                 if ("content-length".equals(name)) {
                     try {
-                        contentLength = Integer.parseInt(line.substring(colon + 1).trim());
+                        contentLength = Integer.parseInt(value);
                     } catch (NumberFormatException ignored) {
                         contentLength = 0;
                     }
@@ -356,6 +470,14 @@ public final class RelayServer {
             }
             if ("POST".equals(method) && "/api/relay/pair".equals(path)) {
                 respond(socket, 200, pair(body));
+                return;
+            }
+            if ("POST".equals(method) && "/api/relay/upload".equals(path)) {
+                respond(socket, 200, upload(tokenOf(headers), body));
+                return;
+            }
+            if ("GET".equals(method) && "/api/relay/uploads".equals(path)) {
+                respond(socket, 200, uploadsJson(tokenOf(headers)));
                 return;
             }
             if ("GET".equals(method) && "/api/relay/ping".equals(path)) {

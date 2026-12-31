@@ -5,7 +5,7 @@
  * ويتقبل، والكود الغلط أو الناقص ما يتقبلش.
  */
 import assert from 'node:assert/strict';
-import { formatPairingCode, formatRelayAddress, isPairingCodeShape, normalizePairingCode } from '../../src/lib/relayPairing';
+import { buildRelayFileName, formatPairingCode, formatRelayAddress, isPairingCodeShape, normalizePairingCode } from '../../src/lib/relayPairing';
 
 let passed = 0;
 const check = (label: string, fn: () => void) => { fn(); passed += 1; console.log(`PASS  ${label}`); };
@@ -38,6 +38,22 @@ check('عنوان الريلاي بياخد المنفذ لو مش مكتوب', 
   assert.equal(formatRelayAddress('192.168.1.7'), '192.168.1.7:8099');
   assert.equal(formatRelayAddress('192.168.1.7:8099'), '192.168.1.7:8099');
   assert.equal(formatRelayAddress(''), '', 'عنوان مش معروف ما نخترعش واحد');
+});
+
+check('اسم المستند بيقول نوعه وتاريخه مش رقم عشوائي', () => {
+  assert.equal(
+    buildRelayFileName({ docType: 'توكيل', caseNumber: '9001', date: '2026-12-31' }),
+    'توكيل - 9001 - 2026-12-31.pdf'
+  );
+  assert.equal(buildRelayFileName({ docType: 'مذكرة', date: '2026-12-31' }), 'مذكرة - 2026-12-31.pdf');
+});
+
+check('حروف ممنوعة في اسم الملف بتتشال', () => {
+  assert.equal(buildRelayFileName({ docType: 'توكيل/خاص', date: '2026-12-31' }), 'توكيل خاص - 2026-12-31.pdf');
+});
+
+check('من غير نوع: اسم افتراضي مفهوم مش فاضي', () => {
+  assert.equal(buildRelayFileName({ docType: '', date: '2026-12-31' }), 'مستند - 2026-12-31.pdf');
 });
 
 console.log(`relay pairing: ${passed} checks passed`);

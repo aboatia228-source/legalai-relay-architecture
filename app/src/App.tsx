@@ -5,6 +5,7 @@ import { getSecureStoreInitError } from './lib/secureStore';
 import React, { useState, useEffect } from 'react';
 import { startRelayServerForGm } from './lib/relayServer';
 import { RelayPairingCard } from './components/RelayPairingCard';
+import { RelayLawyerCard } from './components/RelayLawyerCard';
 import { createPortal } from 'react-dom';
 import { CaseItem, TabId, DEFAULT_UI_ZOOM } from './types';
 import type { ExecutionItem, NoteItem, Session } from './types';
@@ -1356,6 +1357,14 @@ export default function App() {
             {activeTab === 'users-sync' && isGmHostMode() && (
               <div className="mx-1 mb-2">
                 <RelayPairingCard />
+              </div>
+            )}
+
+            {/* جهاز محامي: بيربط على تليفون المدير العام ويرفع عليه. مفيش أي
+                مسار هنا للمكتب — الشغل كله بيمر على تليفون المدير العام. */}
+            {activeTab === 'users-sync' && !isGmHostMode() && !isOfficeHostEdition() && (
+              <div className="mx-1 mb-2">
+                <RelayLawyerCard deviceName={session.state.profile?.displayName || 'جهاز محامي'} />
               </div>
             )}
 

@@ -35,3 +35,25 @@ export function formatRelayAddress(address: string | null | undefined): string {
   if (value.includes(':')) return value;
   return `${value}:8099`;
 }
+
+/**
+ * اسم المستند اللي بيتحفظ بيه على تليفون المدير العام.
+ *
+ * الاسم بيقول نوع المستند وتاريخه، مش «scan_001»: المدير العام بيدوّر على
+ * الورقة بنوعها، والاسم هو أول حاجة بيشوفها.
+ */
+export function buildRelayFileName(input: {
+  docType: string;
+  caseNumber?: string;
+  date: string;
+  extension?: string;
+}): string {
+  const clean = (value: string) =>
+    String(value || '')
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const parts = [clean(input.docType) || 'مستند', clean(input.caseNumber || ''), clean(input.date)].filter(Boolean);
+  const extension = (input.extension || 'pdf').replace(/^\./, '');
+  return `${parts.join(' - ')}.${extension}`;
+}

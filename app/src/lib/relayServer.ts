@@ -17,6 +17,16 @@ export interface RelayPairedDevice {
   pairedAt: number;
 }
 
+export interface RelayUpload {
+  id: string;
+  fileName: string;
+  docType: string;
+  bytes: number;
+  receivedAt: number;
+  deviceName: string;
+  state: string;
+}
+
 export interface RelayServerState {
   ok: boolean;
   running: boolean;
@@ -25,6 +35,7 @@ export interface RelayServerState {
   address?: string;
   pairingCode?: string;
   devices?: RelayPairedDevice[];
+  uploads?: RelayUpload[];
 }
 
 interface RelayServerPluginApi {

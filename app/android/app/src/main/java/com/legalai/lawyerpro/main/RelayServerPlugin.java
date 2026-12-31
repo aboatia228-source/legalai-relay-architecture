@@ -64,6 +64,24 @@ public class RelayServerPlugin extends Plugin {
                 }
             }
             out.put("devices", devices);
+            org.json.JSONArray uploadList = parsed.optJSONArray("uploads");
+            com.getcapacitor.JSArray uploads = new com.getcapacitor.JSArray();
+            if (uploadList != null) {
+                for (int i = 0; i < uploadList.length(); i++) {
+                    org.json.JSONObject item = uploadList.optJSONObject(i);
+                    if (item == null) continue;
+                    JSObject upload = new JSObject();
+                    upload.put("id", item.optString("id", ""));
+                    upload.put("fileName", item.optString("fileName", ""));
+                    upload.put("docType", item.optString("docType", ""));
+                    upload.put("bytes", item.optLong("bytes", 0L));
+                    upload.put("receivedAt", item.optLong("receivedAt", 0L));
+                    upload.put("deviceName", item.optString("deviceName", ""));
+                    upload.put("state", item.optString("state", ""));
+                    uploads.put(upload);
+                }
+            }
+            out.put("uploads", uploads);
         } catch (Exception error) {
             out.put("ok", false);
             out.put("running", false);
