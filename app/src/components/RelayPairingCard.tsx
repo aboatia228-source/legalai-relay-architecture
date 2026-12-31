@@ -110,7 +110,19 @@ export const RelayPairingCard: React.FC = () => {
           <ul className="mt-1 space-y-1">
             {(state?.uploads || []).slice(-5).reverse().map((upload) => (
               <li key={upload.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-200">
-                <span className="truncate" dir="auto">{upload.fileName}</span>
+                {/* اسم الملف بيخلط عربي ولاتيني وتاريخ بأرقام. مع اتجاه تلقائي
+                    (dir=auto) الفقرة بتبقى RTL فالأرقام بتتقلب ترتيبها، والاسم
+                    بيتقري «pdf.31-12-2026». الاتجاه هنا LTR مع عزل ثنائي الاتجاه:
+                    الاسم بيتقري بترتيبه زي ما اتخزن بالظبط، والقيمة نفسها ما
+                    اتلمستش. */}
+                <span
+                  className="truncate"
+                  dir="ltr"
+                  style={{ unicodeBidi: 'isolate' }}
+                  title={upload.fileName}
+                >
+                  {upload.fileName}
+                </span>
                 <span className="shrink-0 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
                   {upload.state === 'received' ? 'مستلم' : upload.state}
                 </span>
