@@ -173,13 +173,17 @@ public final class RelayServer {
         String deviceName = "";
         try {
             JSONObject parsed = new JSONObject(body == null || body.isEmpty() ? "{}" : body);
-            code = parsed.optString("code", "").trim().toUpperCase();
+            // الكود بيتكتب بإيد المحامي، فالشُرَط والمسافات وحروف صغيرة كلها نفس
+            // الكود. التطبيع لازم يكون على الطرفين بنفس القاعدة، وإلا كل ربط من
+            // التطبيق الحقيقي بيرجع «bad_code» والكود شكله صح على الشاشة.
+            code = parsed.optString("code", "").trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
             deviceName = parsed.optString("deviceName", "").trim();
         } catch (Exception error) {
             return "{\"ok\":false,\"error\":\"bad_json\"}";
         }
         refreshCodeIfStale();
-        if (code.isEmpty() || !code.equals(pairingCode)) {
+        String expected = pairingCode == null ? "" : pairingCode.toUpperCase().replaceAll("[^A-Z0-9]", "");
+        if (code.isEmpty() || !code.equals(expected)) {
             return "{\"ok\":false,\"error\":\"bad_code\"}";
         }
         String token = newToken();
