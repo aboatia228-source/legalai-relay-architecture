@@ -48,11 +48,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RelayServerPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // وصل المكتب في الخلفية: الخدمة الأمامية بتخلي العملية قايمة والشاشة
-        // مقفولة، والشغل الدوري بيرجّعها لو النظام شالها والتطبيق لسه في الذاكرة.
-        HubLinkService.channel(this);
-        HubLinkService.start(this);
-        HubLinkWorker.schedule(this);
+        // وصل المكتب في الخلفية بيبدأ بعد أول إطار، مش جوه onCreate: إنشاء
+        // الـWebView وتحميل الحزمة بيقفلوا الخيط الرئيسي ثواني، والنظام بيدّي
+        // startForegroundService خمس ثواني بس عشان الخدمة تنادي startForeground.
+        // لو اتأخرت، النظام بيرمي ForegroundServiceDidNotStartInTimeException
+        // ويقتل العملية — حصل فعلًا على المحاكي: التطبيق بيموت قبل ما يرسم.
+        scheduleHubLinkStart();
 
         // الكولباك بيتضاف بعد super.onCreate، فبيبقى هو الأول في الترتيب لو الكاباسيتور
         // سجّل واحد بنفسه — يعني الضغطة توصلنا إحنا الأول.
@@ -113,5 +114,24 @@ public class MainActivity extends BridgeActivity {
      */
     private void leaveApp() {
         moveTaskToBack(true);
+    }
+
+    private boolean hubLinkScheduled = false;
+
+    private void scheduleHubLinkStart() {
+        if (hubLinkScheduled) return;
+        hubLinkScheduled = true;
+        try {
+            getWindow().getDecorView().postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        HubLinkService.channel(MainActivity.this);
+                        HubLinkService.start(MainActivity.this);
+                        HubLinkWorker.schedule(MainActivity.this);
+                    } catch (Exception ignored) { }
+                }
+            }, 2500L);
+        } catch (Exception ignored) { }
     }
 }
