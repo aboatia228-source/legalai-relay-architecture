@@ -320,6 +320,10 @@ public final class RelayServer {
             + ",\"port\":" + boundPort
             + ",\"address\":" + jsonString(address())
             + ",\"pairingCode\":" + jsonString(pairingCode)
+            // وقت إصدار الكود لازم يوصل للواجهة: منه بيتحسب وقت انتهاء الـQR،
+            // والـQR ما بيعيشش أطول من الكود المكتوب. من غيره الكارت ما يقدرش
+            // يرسم كود صالح، وكان بيقول «لسه بيتجهّز» على طول.
+            + ",\"codeIssuedAt\":" + codeIssuedAt
             + ",\"devices\":" + devices.toString()
             + ",\"uploads\":" + uploads.toString() + "}";
     }

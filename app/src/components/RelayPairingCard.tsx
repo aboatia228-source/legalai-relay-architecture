@@ -46,9 +46,15 @@ export const RelayPairingCard: React.FC = () => {
 
   React.useEffect(() => {
     let cancelled = false;
-    if (!address || !code || !expiresAt) {
+    if (!address || !code) {
       setQr('');
       setQrError('');
+      return;
+    }
+    if (!expiresAt) {
+      // الكود موجود بس وقت إصداره مش واصل: ما بنخترعش مدة من عندنا، بنقولها.
+      setQr('');
+      setQrError('الخادم ما بعتش وقت إصدار الكود — اكتب العنوان والكود بالإيد.');
       return;
     }
     try {
