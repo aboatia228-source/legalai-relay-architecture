@@ -49,6 +49,10 @@ public class RelayServerPlugin extends Plugin {
             out.put("error", parsed.optString("error", ""));
             out.put("address", parsed.optString("address", ""));
             out.put("pairingCode", parsed.optString("pairingCode", ""));
+            // toObject بيبني الكائن مفتاح مفتاح، فأي مفتاح مش مذكور هنا بيضيع
+            // في الطريق — ووقت إصدار الكود ضاع كده، والكارت ما قدرش يحسب
+            // انتهاء الـQR. المفتاح بقى بيتنقل صريح.
+            out.put("codeIssuedAt", parsed.optLong("codeIssuedAt", 0L));
             org.json.JSONArray list = parsed.optJSONArray("devices");
             com.getcapacitor.JSArray devices = new com.getcapacitor.JSArray();
             if (list != null) {
