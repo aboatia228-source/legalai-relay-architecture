@@ -11,8 +11,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.security.SecureRandom;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -301,9 +299,12 @@ public final class RelayServer {
     private static void handle(Socket socket) {
         try {
             socket.setSoTimeout(8000);
-            BufferedReader reader = new BufferedReader(
-                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-            String requestLine = reader.readLine();
+            // القراءة بايت بايت للهيدرز، والجسم بعدد البايتات اللي الهيدر قاله.
+            // القراءة بالحروف كانت بتعلّق على أي جسم فيه عربي: الطول بالبايتات
+            // أكبر من عدد الحروف، فالسيرفر يستنى حروف مش موجودة والقارئ يعلّق
+            // لحد المهلة والمحامي ما ياخدش رد خالص.
+            java.io.InputStream raw = new java.io.BufferedInputStream(socket.getInputStream());
+            String requestLine = readLine(raw);
             if (requestLine == null) {
                 closeQuietly(socket);
                 return;
@@ -317,7 +318,7 @@ public final class RelayServer {
             int contentLength = 0;
             String line;
             int guard = 0;
-            while ((line = reader.readLine()) != null && !line.isEmpty() && guard++ < MAX_HEADER_LINES) {
+            while ((line = readLine(raw)) != null && !line.isEmpty() && guard++ < MAX_HEADER_LINES) {
                 int colon = line.indexOf(':');
                 if (colon <= 0) continue;
                 String name = line.substring(0, colon).trim().toLowerCase();
@@ -332,14 +333,14 @@ public final class RelayServer {
             if (contentLength > MAX_BODY_BYTES) contentLength = MAX_BODY_BYTES;
             String body = "";
             if (contentLength > 0) {
-                char[] buffer = new char[contentLength];
+                byte[] buffer = new byte[contentLength];
                 int read = 0;
                 while (read < contentLength) {
-                    int chunk = reader.read(buffer, read, contentLength - read);
+                    int chunk = raw.read(buffer, read, contentLength - read);
                     if (chunk < 0) break;
                     read += chunk;
                 }
-                body = new String(buffer, 0, read);
+                body = new String(buffer, 0, read, StandardCharsets.UTF_8);
             }
 
             Log.i(TAG, method + " " + path);
@@ -365,6 +366,23 @@ public final class RelayServer {
         } catch (Exception error) {
             Log.w(TAG, "request failed: " + error.getMessage());
             closeQuietly(socket);
+        }
+    }
+
+    /** سطر واحد من البايتات لحد CRLF، بـISO-8859-1 (الهيدرز إنجليزي دايمًا). */
+    private static String readLine(java.io.InputStream in) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            int value;
+            while ((value = in.read()) != -1) {
+                if (value == '\n') break;
+                if (value != '\r') out.write(value);
+                if (out.size() > 8192) break;
+            }
+            if (value == -1 && out.size() == 0) return null;
+            return new String(out.toByteArray(), StandardCharsets.ISO_8859_1);
+        } catch (Exception error) {
+            return null;
         }
     }
 
