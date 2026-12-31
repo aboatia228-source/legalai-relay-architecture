@@ -34,6 +34,8 @@ export interface RelayServerState {
   error: string;
   address?: string;
   pairingCode?: string;
+  /** وقت إصدار الكود (مللي ثانية). منه بيتحسب وقت انتهاء الـQR. */
+  codeIssuedAt?: number;
   devices?: RelayPairedDevice[];
   uploads?: RelayUpload[];
 }

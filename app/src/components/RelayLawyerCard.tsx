@@ -8,6 +8,7 @@ import {
   type RelayLink,
 } from '../lib/relayClient';
 import { buildRelayFileName, formatPairingCode, isPairingCodeShape } from '../lib/relayPairing';
+import { RelayScanButton } from './RelayScanButton';
 
 /**
  * كارت المحامي: بيربط على تليفون المدير العام ويرفع عليه مستنداته.
@@ -130,6 +131,17 @@ export const RelayLawyerCard: React.FC<{ deviceName?: string }> = ({ deviceName 
         </div>
       ) : (
         <div className="mt-3 space-y-2">
+          {/* نفس مسار البوابة: مسحة واحدة، والكتابة بالإيد تحتها لو الكاميرا مش متاحة. */}
+          <RelayScanButton
+            deviceName={deviceName}
+            disabled={busy}
+            onPaired={(paired) => {
+              setLink(paired);
+              setCode('');
+              setMessage({ ok: true, text: 'اتربطت بتليفون المدير العام.' });
+            }}
+            onError={(message) => setMessage({ ok: false, text: message })}
+          />
           <label className="block text-[10px] font-bold text-slate-400">
             عنوان تليفون المدير العام
             <input

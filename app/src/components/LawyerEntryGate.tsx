@@ -3,6 +3,7 @@ import { Link2, Building2, Loader2, AlertTriangle, ArrowRight } from 'lucide-rea
 import { pairWithGm } from '../lib/relayClient';
 import { formatPairingCode, isPairingCodeShape, normalizePairingCode } from '../lib/relayPairing';
 import { DevicePairingScreen } from './DevicePairingScreen';
+import { RelayScanButton } from './RelayScanButton';
 
 /**
  * بوابة جهاز المحامي: طريقتين للدخول، وكل واحدة مستقلة عن التانية.
@@ -59,8 +60,23 @@ export const LawyerEntryGate: React.FC<{ onLinked: () => void }> = ({ onLinked }
           <h2 className="text-xs font-black text-slate-100">اربط بتليفون المدير العام</h2>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-400">
-          على تليفون المدير العام افتح «المستخدمون والمزامنة» واقرا العنوان والكود اللي على الشاشة، واكتبهم هنا.
+          على تليفون المدير العام افتح «المستخدمون والمزامنة» واضغط «امسح كود المدير العام» — مسحة واحدة بتربطك.
+          ولو الكاميرا مش متاحة، العنوان والكود اللي على شاشته بيتكتبوا هنا.
         </p>
+
+        {/* المسحة هي الطريق الأول. الكتابة بالإيد تحتها كمسار بديل، مش بدل. */}
+        <RelayScanButton
+          deviceName="جهاز محامي"
+          disabled={busy}
+          onPaired={() => onLinked()}
+          onError={(message) => setError(message)}
+        />
+
+        <div className="flex items-center gap-2 text-[10px] text-slate-600 dark:text-slate-500">
+          <span className="h-px flex-1 bg-slate-200/60 dark:bg-white/10" />
+          <span>أو اكتب العنوان والكود بإيدك</span>
+          <span className="h-px flex-1 bg-slate-200/60 dark:bg-white/10" />
+        </div>
         <label className="block space-y-1">
           <span className="text-[10px] font-bold text-slate-400">عنوان تليفون المدير العام</span>
           <input

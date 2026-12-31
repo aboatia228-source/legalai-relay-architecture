@@ -1,7 +1,9 @@
 import React from 'react';
-import { Copy, Check, RefreshCw, Smartphone } from 'lucide-react';
+import QRCode from 'qrcode';
+import { Copy, Check, RefreshCw, Smartphone, Clock } from 'lucide-react';
 import { relayServerState, startRelayServerForGm, type RelayServerState } from '../lib/relayServer';
 import { formatPairingCode, formatRelayAddress } from '../lib/relayPairing';
+import { RELAY_CODE_TTL_MS, buildRelayQrPayload, relayCodeExpiry } from '../lib/relayQr';
 
 /**
  * كارت «ربط المحامين» على تليفون المدير العام.
@@ -12,6 +14,8 @@ import { formatPairingCode, formatRelayAddress } from '../lib/relayPairing';
 export const RelayPairingCard: React.FC = () => {
   const [state, setState] = React.useState<RelayServerState | null>(null);
   const [copied, setCopied] = React.useState(false);
+  const [qr, setQr] = React.useState('');
+  const [qrError, setQrError] = React.useState('');
 
   React.useEffect(() => {
     let cancelled = false;
@@ -32,6 +36,44 @@ export const RelayPairingCard: React.FC = () => {
   const address = formatRelayAddress(state?.address);
   const code = formatPairingCode(state?.pairingCode);
   const devices = state?.devices || [];
+
+  /**
+   * وقت انتهاء الكود اللي في الـQR = نفس مدة الكود المكتوب (عشر دقايق من
+   * إصداره). الـQR ما بيعيشش أطول من الكود، وما بيحملش أي توكن.
+   */
+  const expiresAt = relayCodeExpiry(state?.codeIssuedAt);
+  const expiresAtMs = Date.parse(expiresAt) || 0;
+
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!address || !code || !expiresAt) {
+      setQr('');
+      setQrError('');
+      return;
+    }
+    try {
+      const payload = buildRelayQrPayload({ address, code, expiresAt });
+      QRCode.toDataURL(payload, { margin: 1, width: 320, errorCorrectionLevel: 'M' })
+        .then((url) => {
+          if (cancelled) return;
+          setQr(url);
+          setQrError('');
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setQr('');
+          setQrError(String((error as Error)?.message || error));
+        });
+    } catch (error) {
+      setQr('');
+      setQrError(String((error as Error)?.message || error));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [address, code, expiresAt]);
+
+  const remainingMinutes = expiresAtMs ? Math.max(0, Math.round((expiresAtMs - Date.now()) / 60000)) : 0;
 
   const copy = async () => {
     try {
@@ -86,6 +128,32 @@ export const RelayPairingCard: React.FC = () => {
           </p>
           <p className="mt-1 block text-[10px] leading-5 text-slate-400">بيتغير بعد كل ربط وبعد 10 دقايق.</p>
         </div>
+      </div>
+
+      {/* المسحة: المحامي بيفتح الكاميرا على الشاشة دي مرة واحدة ويربط. الكود
+          المكتوب فضل فوق زي ما هو، عشان لو الكاميرا مش متاحة يكتبه بالإيد. */}
+      <div className="mt-3 rounded-xl border border-slate-200/70 bg-slate-950 p-3 dark:border-white/10">
+        <p className="text-[10px] font-bold text-slate-400">امسح الكود من تليفون المحامي</p>
+        {qr ? (
+          <div className="mt-2 flex flex-col items-center gap-2">
+            <img
+              data-relay-qr="1"
+              src={qr}
+              alt="كود ربط تليفون المدير العام"
+              className="h-44 w-44 rounded-lg bg-white p-1.5"
+            />
+            <p className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
+              <Clock className="h-3 w-3" />
+              {remainingMinutes > 0 ? `صالح ${remainingMinutes} دقيقة كمان` : 'بيتجدّد دلوقتي'}
+              <span className="text-slate-600">·</span>
+              <span>نفس مدة الكود المكتوب</span>
+            </p>
+          </div>
+        ) : (
+          <p className="mt-1 block text-[11px] leading-6 text-slate-400">
+            {qrError || 'الكود لسه بيتجهّز — اكتب العنوان والكود بالإيد لحد ما يظهر.'}
+          </p>
+        )}
       </div>
 
       <p className="mt-3 block text-[11px] leading-6 text-slate-200">
