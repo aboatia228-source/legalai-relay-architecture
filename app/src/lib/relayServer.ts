@@ -10,17 +10,28 @@ import { currentAppRole, isNativeShell } from './hubEndpoint';
 /** منفذ ثابت: العنوان اللي بيتعرض على الشاشة هو اللي المحامي بيكتبه. */
 export const RELAY_DEFAULT_PORT = 8099;
 
+export interface RelayPairedDevice {
+  id: string;
+  name: string;
+  role: string;
+  pairedAt: number;
+}
+
 export interface RelayServerState {
   ok: boolean;
   running: boolean;
   port: number;
   error: string;
+  address?: string;
+  pairingCode?: string;
+  devices?: RelayPairedDevice[];
 }
 
 interface RelayServerPluginApi {
   start(options: { port: number }): Promise<RelayServerState>;
   stop(): Promise<RelayServerState>;
   status(): Promise<RelayServerState>;
+  state(): Promise<RelayServerState>;
 }
 
 const RelayServerPlugin = registerPlugin<RelayServerPluginApi>('RelayServer');
@@ -37,6 +48,16 @@ export async function startRelayServerForGm(): Promise<RelayServerState | null> 
   if (!shouldRunRelayServer(currentAppRole(), isNativeShell())) return null;
   try {
     const state = await RelayServerPlugin.start({ port: RELAY_DEFAULT_PORT });
+    return { ...EMPTY_STATE, ...state };
+  } catch (error) {
+    return { ...EMPTY_STATE, error: String((error as Error)?.message || error) };
+  }
+}
+
+/** حالة الشاشة: العنوان والكود والأجهزة المربوطة (الكود ما بيتخدمش على الشبكة). */
+export async function relayServerState(): Promise<RelayServerState> {
+  try {
+    const state = await RelayServerPlugin.state();
     return { ...EMPTY_STATE, ...state };
   } catch (error) {
     return { ...EMPTY_STATE, error: String((error as Error)?.message || error) };

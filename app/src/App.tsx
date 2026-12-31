@@ -4,6 +4,7 @@ import { getOfficeCacheReadFailure } from './renderer/core/officeCache';
 import { getSecureStoreInitError } from './lib/secureStore';
 import React, { useState, useEffect } from 'react';
 import { startRelayServerForGm } from './lib/relayServer';
+import { RelayPairingCard } from './components/RelayPairingCard';
 import { createPortal } from 'react-dom';
 import { CaseItem, TabId, DEFAULT_UI_ZOOM } from './types';
 import type { ExecutionItem, NoteItem, Session } from './types';
@@ -44,7 +45,7 @@ import { ClientDossierModal } from './components/Modals/ClientDossierModal';
 import { readLiveProfile } from './auth/session';
 import { clearLocalAgenda, syncSessionReminders } from './lib/sessionReminders';
 import { useOfficeNotices, clearNativeNoticeIdentity } from './lib/officeNotices';
-import { getHubBaseUrlResult, validateStoredHubAddress } from './lib/hubEndpoint';
+import { getHubBaseUrlResult, isGmHostMode, validateStoredHubAddress } from './lib/hubEndpoint';
 import { CaseDetailsModal } from './components/Modals/CaseDetailsModal';
 import { TransactionModal } from './components/Modals/TransactionModal';
 import { ClientStatementModal } from './components/Modals/ClientStatementModal';
@@ -1347,6 +1348,14 @@ export default function App() {
             {activeTab === 'users-sync' && (
               <div className="mx-1 mb-2">
                 <OfficeServerStatus />
+              </div>
+            )}
+
+            {/* تليفون المدير العام بس: العنوان وكود الربط اللي المحامي بيكتبهم.
+                على أي جهاز تاني الكارت مش موجود، لأن مفيش خادم يتكلم عنه. */}
+            {activeTab === 'users-sync' && isGmHostMode() && (
+              <div className="mx-1 mb-2">
+                <RelayPairingCard />
               </div>
             )}
 

@@ -16,7 +16,7 @@ public class RelayServerPlugin extends Plugin {
     @PluginMethod
     public void start(PluginCall call) {
         int port = call.getInt("port", RelayServer.DEFAULT_PORT);
-        String json = RelayServer.start(port);
+        String json = RelayServer.start(getContext(), port);
         call.resolve(toObject(json));
     }
 
@@ -31,6 +31,12 @@ public class RelayServerPlugin extends Plugin {
         call.resolve(toObject(RelayServer.statusJson()));
     }
 
+    /** حالة الشاشة: العنوان والكود والأجهزة المربوطة. الكود ما بيتخدمش على الشبكة. */
+    @PluginMethod
+    public void state(PluginCall call) {
+        call.resolve(toObject(RelayServer.stateJson()));
+    }
+
     /** رد الخادم JSON جاهز؛ بنمرّره زي ما هو بدل ما نعيد تجميعه بمفاتيح. */
     private JSObject toObject(String json) {
         JSObject out = new JSObject();
@@ -41,6 +47,23 @@ public class RelayServerPlugin extends Plugin {
             out.put("running", parsed.optBoolean("running", false));
             out.put("port", parsed.optInt("port", 0));
             out.put("error", parsed.optString("error", ""));
+            out.put("address", parsed.optString("address", ""));
+            out.put("pairingCode", parsed.optString("pairingCode", ""));
+            org.json.JSONArray list = parsed.optJSONArray("devices");
+            com.getcapacitor.JSArray devices = new com.getcapacitor.JSArray();
+            if (list != null) {
+                for (int i = 0; i < list.length(); i++) {
+                    org.json.JSONObject item = list.optJSONObject(i);
+                    if (item == null) continue;
+                    JSObject device = new JSObject();
+                    device.put("id", item.optString("id", ""));
+                    device.put("name", item.optString("name", ""));
+                    device.put("role", item.optString("role", ""));
+                    device.put("pairedAt", item.optLong("pairedAt", 0L));
+                    devices.put(device);
+                }
+            }
+            out.put("devices", devices);
         } catch (Exception error) {
             out.put("ok", false);
             out.put("running", false);

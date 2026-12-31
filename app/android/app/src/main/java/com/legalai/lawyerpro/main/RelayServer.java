@@ -1,6 +1,15 @@
 package com.legalai.lawyerpro.main;
 
+import android.content.Context;
 import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.security.SecureRandom;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -32,6 +41,14 @@ public final class RelayServer {
     private static final int MAX_HEADER_LINES = 60;
     private static final int MAX_BODY_BYTES = 64 * 1024;
 
+    private static Context appContext;
+    private static final String STATE_FILE = "relay-state.json";
+    private static final long CODE_TTL_MS = 10L * 60L * 1000L;
+    private static String pairingCode = "";
+    private static long codeIssuedAt = 0L;
+    private static final JSONArray devices = new JSONArray();
+    private static final SecureRandom random = new SecureRandom();
+
     private static ServerSocket serverSocket;
     private static ExecutorService pool;
     private static Thread acceptThread;
@@ -42,7 +59,12 @@ public final class RelayServer {
     }
 
     /** تشغيل الخادم. بيرجع JSON الحالة، ولو المنفذ مشغول بيقول السبب مش بيسكت. */
-    static synchronized String start(int port) {
+    static synchronized String start(Context context, int port) {
+        if (context != null && appContext == null) {
+            appContext = context.getApplicationContext();
+            loadState();
+        }
+        refreshCodeIfStale();
         if (serverSocket != null && !serverSocket.isClosed()) {
             return statusJson();
         }
@@ -93,6 +115,151 @@ public final class RelayServer {
         }
         acceptThread = null;
         Log.i(TAG, "relay server stopped");
+    }
+
+    /** كود الربط بيتعرض على شاشة المدير العام بس — مابيتخدمش على الشبكة أبدًا. */
+    static synchronized String pairingCode() {
+        refreshCodeIfStale();
+        return pairingCode;
+    }
+
+    static synchronized String address() {
+        return localIpv4() + ":" + boundPort;
+    }
+
+    private static void refreshCodeIfStale() {
+        long now = System.currentTimeMillis();
+        if (!pairingCode.isEmpty() && now - codeIssuedAt < CODE_TTL_MS) return;
+        pairingCode = newCode();
+        codeIssuedAt = now;
+        saveState();
+    }
+
+    /** كود من ستة حروف/أرقام، من غير حروف بتتلخبط في الكتابة (0/O, 1/I). */
+    private static String newCode() {
+        final String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 6; i++) {
+            if (i == 3) out.append('-');
+            out.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        }
+        return out.toString();
+    }
+
+    private static String localIpv4() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> nets = java.net.NetworkInterface.getNetworkInterfaces();
+            while (nets.hasMoreElements()) {
+                java.net.NetworkInterface net = nets.nextElement();
+                if (!net.isUp() || net.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> addresses = net.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    java.net.InetAddress address = addresses.nextElement();
+                    if (address instanceof java.net.Inet4Address && !address.isLoopbackAddress()) {
+                        String host = address.getHostAddress();
+                        if (host != null && !host.startsWith("127.")) return host;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            /* العنوان مش متاح: الشاشة هتقول كده بدل ما تكتب عنوان غلط */
+        }
+        return "";
+    }
+
+    /** رد الربط: بيقارن الكود ويتحقق منه، وبيرجّع توكن للجهاز. */
+    private static String pair(String body) {
+        String code = "";
+        String deviceName = "";
+        try {
+            JSONObject parsed = new JSONObject(body == null || body.isEmpty() ? "{}" : body);
+            code = parsed.optString("code", "").trim().toUpperCase();
+            deviceName = parsed.optString("deviceName", "").trim();
+        } catch (Exception error) {
+            return "{\"ok\":false,\"error\":\"bad_json\"}";
+        }
+        refreshCodeIfStale();
+        if (code.isEmpty() || !code.equals(pairingCode)) {
+            return "{\"ok\":false,\"error\":\"bad_code\"}";
+        }
+        String token = newToken();
+        String deviceId = "dev-" + newToken().substring(0, 12);
+        try {
+            JSONObject device = new JSONObject();
+            device.put("id", deviceId);
+            device.put("name", deviceName.isEmpty() ? "جهاز محامي" : deviceName);
+            device.put("role", "assistant_lawyer");
+            device.put("pairedAt", System.currentTimeMillis());
+            synchronized (devices) {
+                devices.put(device);
+            }
+        } catch (Exception ignored) {
+            /* السجل مش حرج: التوكن هو اللي بيفتح */
+        }
+        // الكود بيتغيّر بعد أول ربط ناجح: كود اتقال ما يفضلش صالح لغيره.
+        pairingCode = newCode();
+        codeIssuedAt = System.currentTimeMillis();
+        saveState();
+        return "{\"ok\":true,\"token\":" + jsonString(token) + ",\"deviceId\":" + jsonString(deviceId)
+            + ",\"role\":\"assistant_lawyer\"}";
+    }
+
+    private static String newToken() {
+        byte[] bytes = new byte[16];
+        random.nextBytes(bytes);
+        StringBuilder out = new StringBuilder();
+        for (byte b : bytes) out.append(String.format("%02x", b));
+        return out.toString();
+    }
+
+    /** حالة الشاشة: العنوان والكود والأجهزة المربوطة. بتوصل للواجهة عن طريق الجسر بس. */
+    static synchronized String stateJson() {
+        refreshCodeIfStale();
+        return "{\"ok\":true,\"running\":" + (serverSocket != null && !serverSocket.isClosed())
+            + ",\"port\":" + boundPort
+            + ",\"address\":" + jsonString(address())
+            + ",\"pairingCode\":" + jsonString(pairingCode)
+            + ",\"devices\":" + devices.toString() + "}";
+    }
+
+    private static void saveState() {
+        if (appContext == null) return;
+        try {
+            JSONObject state = new JSONObject();
+            state.put("pairingCode", pairingCode);
+            state.put("codeIssuedAt", codeIssuedAt);
+            state.put("devices", devices);
+            File file = new File(appContext.getFilesDir(), STATE_FILE);
+            FileOutputStream out = new FileOutputStream(file);
+            out.write(state.toString().getBytes(StandardCharsets.UTF_8));
+            out.close();
+        } catch (Exception error) {
+            Log.w(TAG, "state save failed: " + error.getMessage());
+        }
+    }
+
+    private static void loadState() {
+        if (appContext == null) return;
+        File file = new File(appContext.getFilesDir(), STATE_FILE);
+        if (!file.exists()) return;
+        try {
+            FileInputStream in = new FileInputStream(file);
+            byte[] buffer = new byte[(int) file.length()];
+            int read = in.read(buffer);
+            in.close();
+            if (read <= 0) return;
+            JSONObject state = new JSONObject(new String(buffer, 0, read, StandardCharsets.UTF_8));
+            pairingCode = state.optString("pairingCode", "");
+            codeIssuedAt = state.optLong("codeIssuedAt", 0L);
+            JSONArray stored = state.optJSONArray("devices");
+            if (stored != null) {
+                synchronized (devices) {
+                    for (int i = 0; i < stored.length(); i++) devices.put(stored.optJSONObject(i));
+                }
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "state load failed: " + error.getMessage());
+        }
     }
 
     static synchronized String statusJson() {
@@ -163,14 +330,16 @@ public final class RelayServer {
                 }
             }
             if (contentLength > MAX_BODY_BYTES) contentLength = MAX_BODY_BYTES;
+            String body = "";
             if (contentLength > 0) {
-                char[] body = new char[contentLength];
+                char[] buffer = new char[contentLength];
                 int read = 0;
                 while (read < contentLength) {
-                    int chunk = reader.read(body, read, contentLength - read);
+                    int chunk = reader.read(buffer, read, contentLength - read);
                     if (chunk < 0) break;
                     read += chunk;
                 }
+                body = new String(buffer, 0, read);
             }
 
             Log.i(TAG, method + " " + path);
@@ -182,6 +351,10 @@ public final class RelayServer {
                 respond(socket, 200, "{\"ok\":true,\"server\":\"legalai-relay\",\"role\":\"office_host\""
                     + ",\"port\":" + boundPort
                     + ",\"device\":\"gm-phone\"}");
+                return;
+            }
+            if ("POST".equals(method) && "/api/relay/pair".equals(path)) {
+                respond(socket, 200, pair(body));
                 return;
             }
             if ("GET".equals(method) && "/api/relay/ping".equals(path)) {

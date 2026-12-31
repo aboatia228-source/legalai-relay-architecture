@@ -1,0 +1,106 @@
+import React from 'react';
+import { Copy, Check, RefreshCw, Smartphone } from 'lucide-react';
+import { relayServerState, startRelayServerForGm, type RelayServerState } from '../lib/relayServer';
+import { formatPairingCode, formatRelayAddress } from '../lib/relayPairing';
+
+/**
+ * كارت «ربط المحامين» على تليفون المدير العام.
+ *
+ * بيعرض حاجتين بس المحامي محتاجهم: عنوان التليفون، وكود الربط. والكود بيتولد
+ * على الجهاز وبيتغير بعد كل ربط، فمش رقم ثابت يتناقل بين الناس.
+ */
+export const RelayPairingCard: React.FC = () => {
+  const [state, setState] = React.useState<RelayServerState | null>(null);
+  const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      // الخادم ممكن يكون لسه ما اشتغلش: بنحاول نشغّله قبل ما نقرا الحالة.
+      await startRelayServerForGm();
+      const next = await relayServerState();
+      if (!cancelled) setState(next);
+    };
+    void load();
+    const timer = window.setInterval(load, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const address = formatRelayAddress(state?.address);
+  const code = formatPairingCode(state?.pairingCode);
+  const devices = state?.devices || [];
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${address} · ${code}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* النسخ اختياري */
+    }
+  };
+
+  return (
+    <div
+      data-relay-pairing="1"
+      dir="rtl"
+      className="rounded-2xl border border-slate-200/70 bg-white/5 p-4 dark:border-white/10"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-100">
+          <Smartphone className="h-4 w-4 text-amber-400" />
+          ربط المحامين بتليفون المدير العام
+        </h3>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          disabled={!address || !code}
+          className="flex items-center gap-1 rounded-lg border border-slate-200/70 px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-white/5 disabled:opacity-50 dark:border-white/10"
+        >
+          {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+          <span>نسخ</span>
+        </button>
+      </div>
+
+      {state && !state.running && (
+        <p className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-amber-300">
+          <RefreshCw className="h-3 w-3 animate-spin" />
+          الخادم مش شغال{state.error ? `: ${state.error}` : ' — بيحاول تاني'}
+        </p>
+      )}
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200/70 bg-slate-950/40 p-3 dark:border-white/10">
+          <p className="text-[10px] font-bold text-slate-400">عنوان التليفون</p>
+          <p className="mt-1 font-mono text-sm text-slate-100" dir="ltr">
+            {address || 'بيتحدد لما الشبكة توصل'}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200/70 bg-slate-950/40 p-3 dark:border-white/10">
+          <p className="text-[10px] font-bold text-slate-400">كود الربط</p>
+          <p className="mt-1 font-mono text-lg font-black tracking-widest text-amber-300" dir="ltr">
+            {code || '—'}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-500">بيتغير بعد كل ربط وبعد 10 دقايق.</p>
+        </div>
+      </div>
+
+      <p className="mt-3 text-[11px] text-slate-300">
+        الأجهزة المربوطة: <span className="font-bold">{devices.length}</span>
+        {devices.length > 0 && (
+          <span className="text-slate-400">
+            {' '}· {devices.map((device) => device.name).slice(0, 3).join('، ')}
+          </span>
+        )}
+      </p>
+      <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+        المحامي بيكتب العنوان والكود على تليفونه. كل شغله بيوصل هنا الأول، والمكتب ما بيتكلمش مع المحامي مباشرة.
+      </p>
+    </div>
+  );
+};
+
+export default RelayPairingCard;
