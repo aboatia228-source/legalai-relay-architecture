@@ -1,3 +1,5 @@
+declare const __APP_VARIANT_ROLE__: string;
+
 /**
  * دور التطبيق: مين أنا في المنظومة؟
  *
@@ -70,6 +72,10 @@ export function hasOfficeCapabilities(role: AppRole): boolean {
  */
 export function variantRoleFromBuild(): AppRole | null {
   try {
+    // الثابت اللي بيتحط وقت البناء (vite define) — ده اللي بيتطبع كمان في
+    // meta[name=variant-role] عشان يتقاس من الحزمة نفسها.
+    const baked = typeof __APP_VARIANT_ROLE__ !== 'undefined' ? __APP_VARIANT_ROLE__ : '';
+    if (isAppRole(baked)) return baked;
     const raw = (import.meta as any)?.env?.VITE_APP_ROLE;
     return isAppRole(raw) ? raw : null;
   } catch {

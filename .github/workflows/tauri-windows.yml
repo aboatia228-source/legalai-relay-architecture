@@ -47,6 +47,7 @@ jobs:
           npm ci --no-audit --no-fund
           $config = Get-Content '../tauri/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json
           $env:APP_VERSION_NAME = "$($config.version)T"
+          $env:VITE_APP_ROLE = 'office_desktop'
           npm run build
           if (-not (Test-Path 'dist/server.cjs')) { Write-Error 'الهب ما اتبناش'; exit 1 }
           Write-Host "HUB_BUILT: $((Get-Item dist/server.cjs).Length) بايت"
@@ -57,6 +58,11 @@ jobs:
         working-directory: app
         shell: pwsh
         run: node scripts/verify-no-duplication.mjs
+
+      - name: بصمة دور النسخة في الحزمة المبنية
+        working-directory: app
+        shell: pwsh
+        run: node scripts/verify-variant-role.mjs dist --expect=office_desktop
 
       - name: تجهيز sidecar node وموارد الهب
         shell: pwsh

@@ -59,6 +59,10 @@ jobs:
           VITE_APP_ROLE: office_host
         run: npx vite build --outDir dist-android --emptyOutDir
 
+      - name: بصمة دور النسخة في الحزمة المبنية
+        working-directory: app
+        run: node scripts/verify-variant-role.mjs dist-android --expect=office_host
+
       - name: مزامنة مشروع أندرويد
         working-directory: app
         env:

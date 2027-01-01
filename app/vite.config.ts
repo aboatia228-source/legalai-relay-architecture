@@ -20,14 +20,28 @@ export default defineConfig(() => {
   // نسخة الإصدار اللي بتتبني فعلاً بتيجي من الـworkflow (version_name/version)،
   // مش من package.json، عشان الشاشة ما تقولش 1.2.2 والتطبيق يبقى 1.2.7.
   const releaseVersion = String(process.env.APP_VERSION_NAME || '').trim() || pkgVersion;
+  // دور النسخة: تلات تطبيقات من كود واحد (مكتب/مدير عام/محامي). البناء بيقول
+  // هو مين، والقراءة بتتطبع في الـHTML كـmeta عشان تُقاس من الـAPK نفسه.
+  const variantRole = String(process.env.VITE_APP_ROLE || '').trim() || 'lawyer_device';
   return {
     base: './',
     define: {
       __APP_VERSION__: JSON.stringify(releaseVersion),
       __APP_DISPLAY_VERSION__: JSON.stringify(pkgDisplay || `M-${releaseVersion}`),
       __APP_BUILD__: JSON.stringify(buildNumber),
+      __APP_VARIANT_ROLE__: JSON.stringify(variantRole),
     },
     plugins: [
+      {
+        // بصمة الدور في الصفحة: الفحص بيقراها من الحزمة المبنية (مش من الملفات).
+        name: 'legalai-variant-role',
+        transformIndexHtml(html: string) {
+          return html.replace(
+            '</head>',
+            `  <meta name="variant-role" content="${variantRole}" />\n  </head>`
+          );
+        },
+      },
       {
         // سطح الذكاء القضائي: على نسخة الكمبيوتر بيتحمّل من src/judicial-ai/index.ts،
         // وعلى نسخة الأندرويد من src/judicial-ai/stub.ts — يعني الكود والنصوص
