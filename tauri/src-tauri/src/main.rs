@@ -229,64 +229,39 @@ fn stop_hub_for_restore(app: &tauri::AppHandle, port: u16) -> Result<(), String>
     }
 }
 
-/// النسخة الاحتياطية بعبارة مرور: العملية نفسها في tauriBackupHost.cjs،
-/// والعبارة بتيجي في الطلب وبتفضل في الذاكرة — مفيش كتابة ليها في أي مكان.
+/// استيراد نسخ البرنامج القديمة (JSON): العملية نفسها في tauriBackupHost.cjs.
+/// النسخة الكاملة المشفرة (.laip) اتشالت بقرار صاحب المكتب، فالعملية الوحيدة
+/// الباقية هي `import-json`. الغلاف بيوقف الهب قبل الكتابة (المخزن ما يتكتبش
+/// من طرفين)، والشاشة بتعيد تشغيل البرنامج بعد النجاح عشان الهب الجديد يفتح
+/// المخزن المحدّث.
 #[tauri::command]
 async fn backup_job(app: tauri::AppHandle, job: String) -> Result<String, String> {
     let node = resolve_node(&app);
-    // مسار بيانات المكتب بيتحدد هنا في الغلاف، مش من الشاشة: الواجهة ما تقررش
-    // على أي مجلد بتشتغل النسخة.
     let job = with_data_dir(&job)?;
-    let script = resolve_electron_script(&app, "tauriBackupHost.cjs")
-        .ok_or_else(|| "سكربت النسخة الاحتياطية مش موجود في الحزمة (resources/electron/tauriBackupHost.cjs).".to_string())?;
-    // مفتاح المخزن بيتحسب هنا للعمليات اللي بتحتاجه بس (نسخة). الاستعادة
-    // بتاخد الأرشيف مكشوف، ومحتاجة مفتاح جديد بعدها — مش القديم.
-    let needs_key = serde_json::from_str::<serde_json::Value>(&job)
+    let op = serde_json::from_str::<serde_json::Value>(&job)
         .ok()
-        .and_then(|v| v.get("op").and_then(|o| o.as_str()).map(|o| o == "backup" || o == "runPortable"))
-        .unwrap_or(false);
-    let store_key = if needs_key {
-        serde_json::from_str::<serde_json::Value>(&job)
-            .ok()
-            .and_then(|v| v.get("dataDir").and_then(|d| d.as_str()).map(|d| d.to_string()))
-            .and_then(|dir| store_seal_key(std::path::Path::new(&dir)).ok())
-    } else {
-        None
-    };
-    let is_restore = serde_json::from_str::<serde_json::Value>(&job)
-        .ok()
-        .and_then(|v| v.get("op").and_then(|o| o.as_str()).map(|o| o == "restore"))
-        .unwrap_or(false);
-    let mut hub_stopped = false;
-    if is_restore {
-        let office = load_office().ok_or_else(|| "مفيش مكتب مسجّل على الجهاز ده.".to_string())?;
-        stop_hub_for_restore(&app, office.port)?;
-        hub_stopped = true;
-        append_hub_log(&office.dir, "restore: hub stopped and port closed");
+        .and_then(|v| v.get("op").and_then(|o| o.as_str()).map(|o| o.to_string()))
+        .unwrap_or_default();
+    if op != "import-json" {
+        return Err("العملية دي اتشالت: النسخة الكاملة المشفرة مابقتش موجودة. المتاح استيراد نسخة JSON قديمة.".to_string());
     }
+    let script = resolve_electron_script(&app, "tauriBackupHost.cjs")
+        .ok_or_else(|| "سكربت الاستيراد مش موجود في الحزمة (resources/electron/tauriBackupHost.cjs).".to_string())?;
+    let office = load_office().ok_or_else(|| "مفيش مكتب مسجّل على الجهاز ده.".to_string())?;
+    stop_hub_for_restore(&app, office.port)?;
+    append_hub_log(&office.dir, "import-json: hub stopped and port closed");
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        run_backup_child_with_key(&node, &script, &job, store_key.as_deref())
+        run_backup_child_with_key(&node, &script, &job, None)
     })
     .await
-    .map_err(|err| format!("خيط النسخة الاحتياطية فشل: {err}"))?;
-    if is_restore {
-        let dir = load_office().map(|o| o.dir);
-        match &outcome {
-            Ok(_) => {
-                if let Some(dir) = dir {
-                    append_hub_log(&dir, "restore: files swapped, restarting");
-                }
-            }
-            Err(err) => {
-                if let Some(dir) = dir {
-                    append_hub_log(&dir, &format!("restore failed after hub stop: {err}"));
-                }
-                if hub_stopped {
-                    return Err(format!(
-                        "{err} — سيرفر المكتب واقف دلوقتي ومفيش حاجة اتلمست في البيانات الحالية. اقفل البرنامج وافتحه تاني."
-                    ));
-                }
-            }
+    .map_err(|err| format!("خيط الاستيراد فشل: {err}"))?;
+    match &outcome {
+        Ok(_) => append_hub_log(&office.dir, "import-json: records added, screen restarts the app"),
+        Err(err) => {
+            append_hub_log(&office.dir, &format!("import-json failed after hub stop: {err}"));
+            return Err(format!(
+                "{err} — سيرفر المكتب واقف دلوقتي ومفيش حاجة اتلمست في البيانات الحالية. اقفل البرنامج وافتحه تاني."
+            ));
         }
     }
     outcome
@@ -867,20 +842,6 @@ fn set_titlebar_theme(window: tauri::WebviewWindow, dark: bool, color: String) -
 
 /// اختيار مجلد النسخة الاحتياطية: مربّع ويندوز نفسه، مش مسار بيتكتب بالإيد.
 /// الصلاحية المفتوحة للمربع ده بس (dialog:allow-open) — مفيش أي وصول عام للملفات.
-#[tauri::command]
-fn pick_backup_folder(app: tauri::AppHandle, suggested: Option<String>) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let mut dialog = app.dialog().file();
-    dialog = dialog.set_title("اختار مجلد النسخ الاحتياطية");
-    if let Some(dir) = suggested.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-        dialog = dialog.set_directory(dir);
-    }
-    match dialog.blocking_pick_folder() {
-        Some(path) => Ok(path.into_path().ok().map(|p| p.display().to_string())),
-        None => Ok(None),
-    }
-}
-
 /// اختيار ملف نسخة للاستعادة من مربع حوار الغلاف. الشاشة ما بتكتبش مسار
 /// بإيدها، والمسار اللي بيرجع هو اللي بيتفحص قبل أي استعادة.
 #[tauri::command]
@@ -888,8 +849,8 @@ fn pick_backup_file(app: tauri::AppHandle, suggested: Option<String>) -> Result<
     use tauri_plugin_dialog::DialogExt;
     let mut dialog = app.dialog().file();
     dialog = dialog
-        .set_title("اختار ملف النسخة الاحتياطية")
-        .add_filter("نسخة Legal AI Pro", &["laip", "zip"]);
+        .set_title("اختار ملف نسخة قديمة (JSON)")
+        .add_filter("نسخة البرنامج القديمة (JSON)", &["json"]);
     if let Some(dir) = suggested.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         dialog = dialog.set_directory(dir);
     }
@@ -3137,7 +3098,7 @@ fn main() {
             });
         })
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![set_titlebar_theme, pick_backup_folder, ui_ready, hub_diagnostics, finish_distribution_setup, abandon_distribution_setup, backup_snapshot, open_external, backup_job, restart_app, pick_backup_file])
+        .invoke_handler(tauri::generate_handler![set_titlebar_theme, ui_ready, hub_diagnostics, finish_distribution_setup, abandon_distribution_setup, backup_snapshot, open_external, backup_job, restart_app, pick_backup_file])
         .setup(|app| {
             let boot = Instant::now();
             let handle = app.handle().clone();
