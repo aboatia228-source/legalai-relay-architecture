@@ -36,16 +36,16 @@ const COLLECTIONS = [
   { store: 'borrowings', mesh: 'borrowings', exported: 'borrowings', label: 'الأمانات' },
 ];
 
-const isRecord = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const isJsonRecord = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 /** كائن مفتاحه المعرّف أو مصفوفة → مصفوفة سجلات. */
 function toRecords(value, keyName) {
   if (Array.isArray(value)) {
-    return value.filter(isRecord).map((row) => (row.id ? row : { ...row, id: String(row[keyName] || '') }));
+    return value.filter(isJsonRecord).map((row) => (row.id ? row : { ...row, id: String(row[keyName] || '') }));
   }
-  if (isRecord(value)) {
+  if (isJsonRecord(value)) {
     return Object.entries(value)
-      .filter(([, row]) => isRecord(row))
+      .filter(([, row]) => isJsonRecord(row))
       .map(([key, row]) => (row.id ? row : { ...row, id: key }));
   }
   return [];
@@ -53,9 +53,9 @@ function toRecords(value, keyName) {
 
 /** شكل الملف: تصدير البرنامج القديم ولا نسخة المزامنة. */
 function detect(data) {
-  if (!isRecord(data)) throw new Error('الملف ده مش نسخة احتياطية: محتواه مش كائن JSON.');
-  const meshData = isRecord(data.data) ? data.data : null;
-  if (String(data.version || '') === 'legalai-mesh-backup-v1' || (meshData && (isRecord(meshData.cases) || Array.isArray(meshData.cases)))) {
+  if (!isJsonRecord(data)) throw new Error('الملف ده مش نسخة احتياطية: محتواه مش كائن JSON.');
+  const meshData = isJsonRecord(data.data) ? data.data : null;
+  if (String(data.version || '') === 'legalai-mesh-backup-v1' || (meshData && (isJsonRecord(meshData.cases) || Array.isArray(meshData.cases)))) {
     return { format: 'mesh', createdAt: String(data.createdAt || data.created_at || ''), body: meshData || {} };
   }
   if (data.app === 'LegalAIPro' || Array.isArray(data.clients) || Array.isArray(data.cases)) {
