@@ -60,3 +60,19 @@ export function keepsLocalStore(role: AppRole): boolean {
 export function hasOfficeCapabilities(role: AppRole): boolean {
   return role === 'office_desktop' || role === 'office_host';
 }
+
+
+/**
+ * دور النسخة من البناء نفسه. القرار (١ يناير ٢٠٢٧): المنتج نسخة واحدة بتلات
+ * تطبيقات — مكتب / مدير عام / محامي — فالدور بييجي مع الحزمة، مش بسؤال
+ * أول فتح. `VITE_APP_ROLE` بيتحدد في ووركفلو البناء؛ لو مش متحدد، النسخة
+ * بتتصرف زي قبل كده (محامي لحد ما تتربط).
+ */
+export function variantRoleFromBuild(): AppRole | null {
+  try {
+    const raw = (import.meta as any)?.env?.VITE_APP_ROLE;
+    return isAppRole(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}

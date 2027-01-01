@@ -13,7 +13,6 @@ import {
   storeAppRole,
 } from '../lib/hubEndpoint';
 import { readLiveProfile } from '../auth/session';
-import { shouldAskFirstRunRole } from '../lib/firstRunRole';
 import { bootLog } from '../lib/bootLog';
 import { APP_VERSION } from '../lib/appVersion';
 import { DevicePairingScreen } from './DevicePairingScreen';
@@ -64,29 +63,6 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
   const [copied, setCopied] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [showPairing, setShowPairing] = React.useState(false);
-
-  // سؤال أول فتح: بيتسأل مرة واحدة على التثبيت الجديد، والإجابة بتتخزن.
-  // ده مش زرار تبديل — القرار بيتاخد عند التثبيت وبس، وبعد كده الجهاز بيحترمه.
-  const roleQuestion = React.useMemo(
-    () =>
-      shouldAskFirstRunRole({
-        shellIsOfficeDesktop: isOfficeHostEdition(),
-        storedRole: readStoredAppRole(),
-        hasPairingToken: Boolean(readHubIdentity()?.token),
-        hasCachedProfile: Boolean(readLiveProfile()),
-      }),
-    []
-  );
-  const [roleAnswering, setRoleAnswering] = React.useState(false);
-  React.useEffect(() => {
-    if (roleQuestion) bootLog('role-ask-shown');
-  }, [roleQuestion]);
-  const answerRole = (role: 'office_host' | 'lawyer_device') => {
-    setRoleAnswering(true);
-    storeAppRole(role);
-    bootLog(role === 'office_host' ? 'role-answer-gm' : 'role-answer-device');
-    window.location.reload();
-  };
 
   const run = async (action: () => Promise<void>) => {
     setError(null);
@@ -175,43 +151,6 @@ export const SessionGate: React.FC<Props> = ({ session }) => {
     </div>
   );
 
-  if (roleQuestion) {
-    return card(
-      <div className="space-y-4" data-role-question="1">
-        <p className="text-[11px] leading-relaxed text-slate-300">
-          السؤال بيتسأل مرة واحدة عند التثبيت، والإجابة بتتحفظ على الجهاز. مفيش حاجة هتغيّرها لوحدها بعد كده.
-        </p>
-        <button
-          type="button"
-          data-role-choice="gm"
-          disabled={roleAnswering}
-          onClick={() => answerRole('office_host')}
-          className="w-full rounded-xl bg-amber-500 px-4 py-3 text-right text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60"
-        >
-          <span className="block">تليفون المدير العام</span>
-          <span className="mt-0.5 block text-[10px] font-semibold text-slate-900/80">
-            هو المكتب بالنسبة للمحامين، وبيشتغل ببياناته على الجهاز نفسه.
-          </span>
-        </button>
-        <button
-          type="button"
-          data-role-choice="device"
-          disabled={roleAnswering}
-          onClick={() => answerRole('lawyer_device')}
-          className="w-full rounded-xl border border-slate-200/70 bg-white/5 px-4 py-3 text-right text-xs font-bold text-slate-100 hover:bg-white/10 disabled:opacity-60 dark:border-white/10"
-        >
-          <span className="block">جهاز محامي</span>
-          <span className="mt-0.5 block text-[10px] font-normal text-slate-400">
-            بيتربط بمكتب بكود ربط، وبياخد صلاحياته من المكتب.
-          </span>
-        </button>
-        <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
-          جهاز لسه ما اتجاوبش السؤال ده بيفضل على بياناته هو بس، وما بيسحبش أي بيانات من أي مكتب.
-        </p>
-      </div>,
-      { title: 'Legal AI Pro — أول فتح', subtitle: 'التليفون ده تليفون المدير العام ولا جهاز محامي؟' }
-    );
-  }
 
   if (state.status === 'loading') {
     return card(

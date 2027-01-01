@@ -76,6 +76,8 @@ jobs:
         working-directory: app
         env:
           APP_BUILD_NUMBER: ${{ steps.ver.outputs.version_code }}
+          # نسخة المكتب: الدور من البناء، مش سؤال أول فتح.
+          VITE_APP_ROLE: office_desktop
         run: |
           # npm run build مش vite بس: القواعد بتشغّل dist/server.cjs، ولو الملف
           # ده مش موجود كل قاعدة بتستنى سيرفر ما بيقومش وتفشل بعد ٤٠ ثانية.

@@ -47,12 +47,16 @@ jobs:
 
       - name: بناء الواجهة
         working-directory: app
+        env:
+          # نسخة المدير العام: الدور بييجي من البناء، مش من سؤال أول فتح.
+          VITE_APP_ROLE: office_host
         run: npm run build
 
       - name: بناء حزمة الأندرويد
         working-directory: app
         env:
           LEGALAI_TARGET: android
+          VITE_APP_ROLE: office_host
         run: npx vite build --outDir dist-android --emptyOutDir
 
       - name: مزامنة مشروع أندرويد
