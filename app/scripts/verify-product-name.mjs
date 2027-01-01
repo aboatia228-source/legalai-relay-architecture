@@ -8,7 +8,7 @@
  * لو واحد منهم اتنسي، المستخدم بيشوف اسمين لنفس البرنامج، أو مثبت اسمه حاجة
  * والبرنامج اللي جواه حاجة تانية.
  *
- * الفحص بيقرا المصدر الواحد (tauri.conf.json + office/package.json) ويتأكد إن
+ * الفحص بيقرا المصدر الواحد (tauri.conf.json + app/package.json) ويتأكد إن
  * كل اللي بيعرض الاسم بياخده منهم، وإن الأرقام كلها متطابقة.
  */
 import fs from 'node:fs';
@@ -30,10 +30,10 @@ if (!product) fail('tauri.conf.json مفيهوش productName');
 else pass(`اسم المنتج من tauri.conf.json: ${product}`);
 
 const mustMention = [
-  ['office/index.html', '<title>', 'عنوان صفحة التطبيق'],
-  ['office/capacitor.config.ts', "appName: '", 'اسم تطبيق كاباسيتور'],
-  ['office/android/app/src/main/res/values/strings.xml', '<string name="app_name">', 'اسم تطبيق أندرويد'],
-  ['office/vite.config.ts', "short_name: '", 'الاسم المختصر في الـmanifest'],
+  ['app/index.html', '<title>', 'عنوان صفحة التطبيق'],
+  ['app/capacitor.config.ts', "appName: '", 'اسم تطبيق كاباسيتور'],
+  ['app/android/app/src/main/res/values/strings.xml', '<string name="app_name">', 'اسم تطبيق أندرويد'],
+  ['app/vite.config.ts', "short_name: '", 'الاسم المختصر في الـmanifest'],
 ];
 for (const [file, marker, label] of mustMention) {
   if (!exists(file)) { console.log(`SKIP  ${label} (${file} مش في الشجرة)`); continue; }
@@ -50,7 +50,7 @@ if (!mainRs.includes(`"${product} — `)) fail(`عنوان النافذة في m
 else pass('عنوان النافذة في main.rs بيبدأ باسم المنتج');
 
 // ── ٢) الرقم: package.json هو المصدر، والباقي بيطابقه ───────────────────
-const pkg = JSON.parse(read('office/package.json'));
+const pkg = JSON.parse(read('app/package.json'));
 const version = String(pkg.version || '').trim();
 const display = String(pkg.displayVersion || '').trim();
 if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`package.json version مش رقم صحيح: ${version}`);
@@ -66,7 +66,7 @@ const lockVersion = (lock.match(/name = "legalai-tauri"\nversion = "([^"]+)"/) |
 if (lockVersion !== version) fail(`Cargo.lock (${lockVersion}) مش زي package.json (${version}) — البناء المقفول هيفشل`);
 else pass(`Cargo.lock = ${version}`);
 
-const appVersionTs = read('office/src/lib/appVersion.ts');
+const appVersionTs = read('app/src/lib/appVersion.ts');
 const fallback = (appVersionTs.match(/FALLBACK_VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
 if (fallback !== version) fail(`FALLBACK_VERSION (${fallback}) مش زي package.json (${version})`);
 else pass(`FALLBACK_VERSION = ${version}`);
@@ -89,10 +89,10 @@ else pass('وركفلو ويندوز بيسمّي المثبت باسم المن
 const OLD = ['Mohamoun', 'Legal AI Pro T'];
 const allowed = [
   'tauri/src-tauri/nsis/hooks.nsh',
-  'office/scripts/uitest/tauri-first-run-setup.mjs',
-  'office/scripts/uitest/phone-brand-and-connection.mjs',
-  'office/scripts/tests/backup-folder-pick.test.ts',
-  'office/scripts/uitest/promo-shots.mjs',
+  'app/scripts/uitest/tauri-first-run-setup.mjs',
+  'app/scripts/uitest/phone-brand-and-connection.mjs',
+  'app/scripts/tests/backup-folder-pick.test.ts',
+  'app/scripts/uitest/promo-shots.mjs',
 ];
 const walk = (dir, out = []) => {
   for (const entry of fs.readdirSync(path.resolve(repo, dir), { withFileTypes: true })) {
@@ -103,7 +103,7 @@ const walk = (dir, out = []) => {
   }
   return out;
 };
-const files = walk('office/src').concat(walk('tauri').filter((f) => !f.includes('target'))).concat(['office/index.html']);
+const files = walk('app/src').concat(walk('tauri').filter((f) => !f.includes('target'))).concat(['app/index.html']);
 const offenders = [];
 for (const f of files) {
   if (allowed.includes(f)) continue;

@@ -190,9 +190,22 @@ async function runRestoreDrill() {
   const restored = await tauriBackup.restore({ archivePath: made.file, password, dataDir });
   assert.equal(restored.ok, true, 'الاستعادة ما كملتش');
   assert.deepEqual(fs.readFileSync(dest), contents, 'المسترجَع مش نسخة الأصل');
-  const rollback = path.join(restored.previousStoreKeptAt, '.office_sync_db.json');
-  assert.equal(JSON.parse(fs.readFileSync(rollback, 'utf8')).rollback, 'keep original destination untouched in a separate folder');
-  log('VERIFIED_RESTORE_OK', 'password backup encrypted, wrong password refused, restored, previous store kept aside');
+  // المخزن اللي كان موجود قبل الاستعادة بيتحفظ جانبًا **مقفول** في ملف .laip،
+  // مش مجلد مكشوف فيه .office_sync_db.json. الفحص القديم كان بيقرا
+  // <aside>/.office_sync_db.json فما كانش بيلاقي حاجة أبدًا. الصح: الملف
+  // المقفول موجود، ومش مقروء من غير عبارة المرور، وبيتفتح بيها وبيرجّع
+  // المخزن القديم بالحرف.
+  const rollback = restored.previousStoreKeptAt;
+  assert.ok(rollback && fs.existsSync(rollback), 'المخزن القديم مااتحفظش جانبًا');
+  assert.ok(rollback.endsWith('.laip'), `المخزن القديم لازم يتقفل في .laip مش يتساب مكشوف (${rollback})`);
+  const sealedRaw = fs.readFileSync(rollback);
+  assert.ok(!sealedRaw.includes(Buffer.from('keep original destination untouched', 'utf8')), 'المخزن القديم اتساب مقروء على القرص');
+  const aside = await tauriBackup.inspect({ archivePath: rollback, password, keep: true });
+  const keptStore = path.join(aside.stage, '.office_sync_db.json');
+  assert.equal(JSON.parse(fs.readFileSync(keptStore, 'utf8')).rollback, 'keep original destination untouched in a separate folder', 'المخزن القديم مااترجّعش بعبارة المرور');
+  fs.rmSync(aside.workDir, { recursive: true, force: true });
+  log('PREVIOUS_STORE_SEALED', `aside=${path.basename(rollback)} files=${aside.files}`);
+  log('VERIFIED_RESTORE_OK', 'password backup encrypted, wrong password refused, restored, previous store sealed aside and reopened with the passphrase');
   return dest;
 }
 
@@ -223,6 +236,44 @@ const env = {
   // الغلاف بيقرا الرقم ده ويفتح منفذ التصحيح بنفسه (Tauri).
   LEGALAI_TAURI_DEBUG_PORT: String(cdpPort),
 };
+// ٠) فحص السكريبت نفسه قبل ما نشغّل أي حاجة: كل نص أو محدد بيعتمد عليه لازم
+// يكون موجود في الشجرة. فحص مستحيل النجاح أسوأ من مفيش فحص: بيقعد عشر دقايق
+// ويطلع «مش متحقق» بدل ما يقول من الأول إن النص اتغيّر أو الشاشة اتشالت.
+const REQUIRED_UI = [
+  ['app-bottombar', 'الشريط السفلي'],
+  ['المزيد', 'زر المزيد'],
+  ['الموكلون', 'اسم الموكلين في الشريط'],
+  ['إعدادات المستخدم', 'الاسم المختصر لشاشة الإعدادات'],
+  ['تقرير المزامنة', 'تفاصيل تقرير المزامنة'],
+  ['تنزيل تشخيص المزامنة', 'زر تنزيل التشخيص'],
+  ['مزامنة المكتب', 'زرار المزامنة في البار العلوي'],
+  ['تعذر إكمال المزامنة', 'عنوان فشل المزامنة'],
+  ['legalai-office-diagnostics-v1', 'schema ملف التشخيص'],
+];
+const srcRoot = [path.resolve(process.cwd(), 'src'), path.resolve(process.cwd(), 'office/src')].find((p) => fs.existsSync(p)) || '';
+if (!srcRoot) {
+  console.error('PREFLIGHT_FAILED: مفيش مجلد src — السكريبت لازم يتشغّل من جوه office/');
+  process.exit(2);
+}
+const sourceText = (() => {
+  const parts = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(entry.name)) parts.push(fs.readFileSync(full, 'utf8'));
+    }
+  };
+  walk(srcRoot);
+  return parts.join('\n');
+})();
+const missingUi = REQUIRED_UI.filter(([needle]) => !sourceText.includes(needle)).map(([needle, what]) => `${what} (${needle})`);
+if (missingUi.length) {
+  console.error(`PREFLIGHT_FAILED: ${missingUi.join(' | ')}`);
+  process.exit(2);
+}
+log('PREFLIGHT', `ok — ${REQUIRED_UI.length} نصوص`);
+
 const child = spawn(exe, [`--remote-debugging-port=${cdpPort}`], { env, stdio: 'ignore', windowsHide: false });
 const rootPid = child.pid;
 opt.rootpid = rootPid;
@@ -238,7 +289,12 @@ let identityGate = false;
 let prepSeen = false;
 let seenText = '';
 let method = 'none';
-const SHELL_MARK = 'الموكلون والملفات الشاملة';
+// الهيكل مش نص: الشريط السفلي بعدد أزراره هو اللي بيقول إن الواجهة رسمت.
+// النص القديم كان «الموكلون والملفات الشاملة» — اسم شاشة الموكلين — والشاشة
+// اللي بتفتح بعد الإقلاع هي «الرئيسية»، فما كانش بيتلاقى أبدًا: القياس بيطلع
+// NOT_SEEN و0 صفوف والبرنامج شغال وسجلاته ظاهرة على الشاشة.
+const SHELL_BAR = 'nav.app-bottombar';
+const SHELL_MIN_ITEMS = 5;
 const GATE_MARK = 'دخول الأجهزة';
 
 // ١) نستنى هدف CDP يظهر (الواجهة اتعملت)
@@ -254,18 +310,22 @@ for (let i = 0; i < 300 && !browser; i += 1) {
   if (!browser) await sleep(120);
 }
 // الغلاف بيفتح نافذة «جاري تشغيل سيرفر المكتب» الأول، ونافذة المكتب بتيجي بعدها.
-// لازم نستنى صفحة المكتب نفسها (اللي الهب بيخدمها على localhost:PORT) بدل ما
-// نقيس أول صفحة ظهرت — وإلا أول رسم وصفوف الشاشة يطلعوا NOT_SEEN و0.
-let officePage = null;
-for (let i = 0; i < 480 && browser && !officePage; i += 1) {
+// نافذة المكتب بتفتح على app.localhost مش على localhost:PORT — الانتظار القديم
+// كان بيدوّر على localhost:PORT، فما كانش بيلاقيها أبدًا وبيضيّع ١٢٠ ثانية،
+// وأول رسم كان بيتقاس بعد الانتظار ده (131844 مللي) مش عند الرسم الحقيقي.
+// فبنمسك أول صفحة تطبيق تظهر، وبنبدّل لو ظهرت نافذة تانية قبل ما الواجهة ترسم.
+const appPages = () => {
   try {
-    const ctx = browser.contexts()[0];
-    officePage = ctx.pages().find((p) => !p.url().startsWith('devtools://') && /^https?:\/\/localhost:\d+/.test(p.url())) || null;
-  } catch {}
-  if (!officePage) await sleep(250);
+    return browser
+      ? browser.contexts()[0].pages().filter((p) => !p.url().startsWith('devtools://') && /^https?:\/\/(localhost|app\.localhost)(:\d+)?\//.test(p.url()))
+      : [];
+  } catch { return []; }
+};
+for (let i = 0; i < 480 && browser && !page; i += 1) {
+  const pages = appPages();
+  if (pages.length) page = pages[pages.length - 1];
+  if (!page) await sleep(250);
 }
-// البديل الأخير بس بعد ما نستنفد الانتظار — مش أول لفّة، وإلا بنرجع لنفس الغلط.
-page = officePage || (browser ? (browser.contexts()[0].pages()[0] || null) : null);
 log('CDP_PAGE', page ? page.url() : 'none');
 log('CDP_CONNECTED', browser ? 'yes' : 'no');
 
@@ -282,24 +342,47 @@ if (page) {
 const readText = async () => {
   try { return await page.evaluate(() => document.body?.innerText || ''); } catch { return ''; }
 };
+// نفس القراءة، ومعاها حالة الهيكل: الشريط السفلي موجود وكام زرار فيه.
+const readShell = async () => {
+  try {
+    return await page.evaluate((sel) => {
+      const bar = document.querySelector(sel);
+      const items = bar ? bar.querySelectorAll('button').length : 0;
+      return { bar: Boolean(bar), items, text: document.body ? (document.body.innerText || '') : '' };
+    }, SHELL_BAR);
+  } catch { return { bar: false, items: 0, text: '' }; }
+};
 
 // ٢) أول رسم: الهيكل نفسه ظهر على الشاشة
+let lastShell = { bar: false, items: 0, text: '' };
 if (page) {
   for (let i = 0; i < 500; i += 1) {
-    const text = await readText();
+    if (shellPaintMs < 0) {
+      // نافذة تانية ظهرت (المكتب بعد شاشة التحضير): نكمّل عليها.
+      const newer = appPages().pop();
+      if (newer && newer !== page) { page = newer; log('PAGE_SWITCHED', String(page.url())); await sleep(100); continue; }
+    }
+    const shell = await readShell();
+    const text = shell.text;
     if ((text.includes('بنقرا سجلات المكتب') || text.includes('بيجهّز قاعدة البيانات')) && !prepSeen) {
       prepSeen = true;
       try { await page.screenshot({ path: `${shotBase}-prep.png` }); log('PREP_SCREENSHOT', `${shotBase}-prep.png`); } catch {}
     }
-    if (text.includes(SHELL_MARK)) {
+    if (shell.bar && shell.items >= SHELL_MIN_ITEMS) {
       shellPaintMs = Date.now() - t0;
       seenText = text;
-      method = 'cdp-dom';
+      method = 'bottombar-dom';
+      log('SHELL_BAR_ITEMS', shell.items);
       break;
     }
+    lastShell = shell;
     await sleep(100);
   }
   log('PREP_SEEN', prepSeen ? 'yes' : 'no');
+  if (shellPaintMs < 0) {
+    // الفشل يقول اللي حصل فعلًا: مفيش شريط، ولا شريط بأقل من العدد، ولا شاشة تحضير.
+    log('SHELL_PAINT_MISSED', `bar=${lastShell.bar ? 'yes' : 'no'} items=${lastShell.items} text=${JSON.stringify(String(lastShell.text).replace(/\s+/g, ' ').slice(0, 200))}`);
+  }
 }
 
 // ٣) السجلات: نفتح قسم الموكلين ونستنى أسماء الموكلين تبان
@@ -316,10 +399,22 @@ if (page && shellPaintMs >= 0) {
     if (!before.includes(GATE_MARK)) identityGate = false;
   }
   if (!before.includes(CLIENT_MARK)) {
+    // الضغط على زر الشريط السفلي نفسه، مش على أي نص فيه كلمة «الموكلون».
+    // النص ده موجود في أكتر من مكان في الصفحة، وgetByText كان بيختار أول
+    // واحد — وساعات واحد مخفي، فالضغطة ما بتنقلش الشاشة وبنطلع أحمر كاذب.
+    let pressed = 'none';
     try {
-      const nav = page.getByText('الموكلون', { exact: false }).first();
-      if (await nav.count()) { await nav.click({ timeout: 8000 }).catch(() => {}); }
-    } catch {}
+      const barItem = page.locator('nav.app-bottombar button', { hasText: 'الموكلون' }).first();
+      if (await barItem.count()) {
+        await barItem.click({ timeout: 8000 });
+        pressed = 'bar-item';
+      } else {
+        pressed = 'bar-item-missing';
+      }
+    } catch (e) {
+      pressed = 'bar-item-click-failed: ' + (e && e.message ? e.message.slice(0, 120) : 'unknown');
+    }
+    log('CLIENTS_NAV', pressed);
   }
   for (let i = 0; i < 200; i += 1) {
     const text = await readText();
@@ -331,7 +426,14 @@ if (page && shellPaintMs >= 0) {
     }
     await sleep(150);
   }
-  if (!seenText) seenText = await readText();
+  if (!seenText) {
+    seenText = await readText();
+    // الفشل يقول اللي حصل فعلًا: الشاشة ما فتحتش، ولا فتحت والمخزن فاضي،
+    // ولا فتحت ولسه بتحمّل. من غير السطر ده الأحمر بيبقى «ما ظهرش» وبس.
+    const head = String(seenText || '').replace(/\s+/g, ' ').slice(0, 200);
+    log('CLIENTS_SCREEN_TEXT', head || '(فاضي)');
+    log('CLIENTS_SCREEN_OPEN', String(seenText || '').includes('موكل') ? 'yes' : 'no');
+  }
   try {
     const diag = await page.evaluate(() => {
       const footer = document.querySelector('footer');
@@ -398,13 +500,43 @@ if (opt['fail-after']) {
   let refused = 0;
   try {
     if (!page || recordsMs < 0) throw new Error('office records did not render');
-    const menu = page.getByTitle('حالة الأجهزة والمزامنة', { exact: true });
-    const sync = page.getByTitle('مزامنة الآن', { exact: true });
-    await page.getByText('إعدادات المستخدم والواجهة', { exact: true }).filter({ visible: true }).first().click({ timeout: 10000 });
+    // ── اللي بيشوفه المستخدم لما خطوة مزامنة تفشل ─────────────────────────
+    // السكريبت القديم كان بيدوّر على شريط كهرماني جوه <footer> فيه «خطوة فشلت»،
+    // وعلى getByTitle('مزامنة الآن') ونص «الحفظ على القرص: تم». التلاتة دول من
+    // تصميم برنامج Electron القديم (legalai-pro) ومش موجودين في الشجرة دي:
+    // مفيش عنصر <footer> أصلًا، ولا نص «خطوة فشلت»، ولا اللون rgb(255,244,213).
+    // اللي موجود هنا: زرار المزامنة في البار العلوي بيحمل حالة الفشل (كلاس
+    // problem + عنوان «تعذر إكمال المزامنة»)، وتقرير المزامنة في الإعدادات
+    // بيسجّل HTTP لكل خطوة. فالفحص بقى على الاتنين دول — إثبات إن الفشل بيبان
+    // للمستخدم، مش إن لونه كهرماني.
+    let settingsPath = 'direct';
+    const directSettings = page.getByText('إعدادات المستخدم والواجهة', { exact: true }).filter({ visible: true }).first();
+    if (await directSettings.count()) {
+      await directSettings.click({ timeout: 10000 });
+    } else {
+      // على عرض ١٠٢٤ مفيش قائمة جانبية: الشاشات اللي مش في الشريط جوه «المزيد»،
+      // وقايمة «المزيد» بتعرض الاسم المختصر «إعدادات المستخدم» مش الاسم الكامل.
+      const moreBtn = page.locator('nav.app-bottombar button', { hasText: 'المزيد' }).first();
+      if (!(await moreBtn.count())) throw new Error('زر «المزيد» مش موجود في الشريط السفلي');
+      await moreBtn.click({ timeout: 8000 });
+      settingsPath = 'via-more';
+      await page.locator('.more-groups__item', { hasText: 'إعدادات المستخدم' }).first().click({ timeout: 10000 });
+    }
+    log('SETTINGS_OPEN', settingsPath);
+
     await page.getByText('تقرير المزامنة', { exact: true }).click({ timeout: 10000 });
-    const report = page.locator('details').filter({ exact: false, hasText: 'تقرير المزامنة' });
-    await report.getByText(/الحفظ على القرص: تم/).waitFor({ timeout: 10000 });
+    const report = page.locator('details').filter({ hasText: 'تقرير المزامنة' }).first();
+    const readReport = async () => String(await report.evaluate((el) => el.innerText || ''));
+    const firstReport = await readReport();
+    const firstHttp = firstReport.match(/HTTP \d{3}/g) || [];
+    const stepLines = firstReport.split('\n').map((x) => x.trim()).filter(Boolean);
+    log('SYNC_REPORT_STEPS', JSON.stringify(stepLines.slice(0, 8)));
+    // الخطوة اللي لسه مااتعملتش بتقول «لسه مفيش محاولة مسجّلة» — ده مسموح،
+    // بس لازم يبقى فيه خطوة واحدة على الأقل بتوري HTTP فعلًا.
+    if (!firstHttp.length) throw new Error('تقرير المزامنة مافيهوش HTTP لأي خطوة: ' + JSON.stringify(stepLines.slice(0, 8)));
+    log('SYNC_REPORT_HTTP', firstHttp.join(','));
     await page.screenshot({ path: `${shotBase}-sync-report.png` });
+
     const pendingDiagnostic = page.waitForEvent('download', { timeout: 15000 });
     await page.getByRole('button', { name: 'تنزيل تشخيص المزامنة' }).click({ timeout: 10000 });
     const diagnostic = await pendingDiagnostic;
@@ -413,35 +545,88 @@ if (opt['fail-after']) {
     await diagnostic.saveAs(diagnosticPath);
     const payload = JSON.parse(fs.readFileSync(diagnosticPath, 'utf8'));
     assert.deepEqual(Object.keys(payload), ['schema', 'exportedAt', 'appVersion', 'officeStoreRead', 'officeStoreWrite']);
+    assert.equal(payload.schema, 'legalai-office-diagnostics-v1');
+    // الخطوة اللي مااتعملتش بتتصرّف null، واللي اتعملت ليها أربع خانات بالظبط.
     for (const step of [payload.officeStoreRead, payload.officeStoreWrite]) {
+      if (step === null) continue;
       assert.deepEqual(Object.keys(step), ['at', 'elapsedMs', 'httpStatus', 'completed']);
     }
-    assert.ok(!JSON.stringify(payload).includes(CLIENT_MARK));
+    assert.notEqual(payload.officeStoreRead, null, 'القراءة لازم تكون مسجّلة — السجلات ظهرت على الشاشة');
+    assert.ok(!JSON.stringify(payload).includes(CLIENT_MARK), 'ملف التشخيص فيه أسماء موكلين');
     fs.rmSync(diagnosticPath);
     log('OFFICE_DIAGNOSTIC_EXPORT_OK', 'yes');
 
-    await page.route('**/api/sync', async route => {
-      if (route.request().method() !== 'POST') return route.continue();
-      refused++;
+    // رفض المزامنة: 403 على /api/sync. بنرفض القراءة نفسها مش الرفع، لأن
+    // المحرك بيتعامل مع فشل الرفع بعد قراءة ناجحة على إنه «البيانات نزلت
+    // ورفع تعديلاتك لسه» (حالة شبه طبيعية، مش خطأ)، والرفع أصلًا مش بيحصل
+    // لو مفيش تعديل محلي مستني. فشل القراءة هو اللي بيودّي الحالة لـerror
+    // وبيبان للمستخدم في زرار البار العلوي وفي تقرير المزامنة.
+    // الرفض بيتركّب على مستويين، لأن الاعتراض على الشبكة لوحده طلع مش مضمون:
+    // مرة لقط النداء، ومرة تانية النداءات عدّت للهب والاعتراض ما اشتغلش
+    // (refused=0 والهب سجّل قراءات ناجحة في نفس اللحظة).
+    //  ١) اعتراض الشبكة بـRegExp — بعد أول مزامنة العنوان بيبقى /api/sync?since=…
+    //  ٢) استبدال window.fetch جوه الصفحة نفسه: أي نداء /api/sync بيرجع 403
+    //     من غير ما يخرج للشبكة أصلًا. ده اللي بيضمن إن الرفض واقع فعلًا.
+    let routedOnce = false;
+    await page.route(/\/api\/sync(\?|$)/, async route => {
+      refused += 1;
+      if (!routedOnce) { routedOnce = true; log('REFUSAL_ROUTE', route.request().url().slice(0, 120)); }
       await route.fulfill({ status: 403, json: { success: false, error: 'TEST_REFUSAL' } });
     });
-    await menu.click({ timeout: 10000 });
-    await sync.click({ timeout: 10000 });
-    await menu.click({ timeout: 10000 });
-    await report.getByText(/HTTP 403/).waitFor({ timeout: 10000 });
-    // الشريط الكهرماني نصه «حفظ على ملف البيانات — خطوة فشلت: …»، واسم المكتب
-    // في الفوتر نفسه مش جوه الشريط. الاختبار القديم كان بيدوّر على الاتنين في
-    // نفس العنصر، فما كانش بيلاقيه أبدًا ويقول «مش متحقق».
-    const strip = page.locator('footer [title]').filter({ exact: false, hasText: /خطوة فشلت/ });
-    await strip.waitFor({ timeout: 10000 });
-    const color = await strip.evaluate(el => getComputedStyle(el).backgroundColor);
-    if (!refused || color !== 'rgb(255, 244, 213)') throw new Error(`write refusal or amber colour not observed (refused=${refused} color=${color})`);
+    const overridden = await page.evaluate(() => {
+      const original = window.fetch;
+      window.fetch = (input, init) => {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (/\/api\/sync(\?|$)/.test(url)) {
+          window.__legalaiRefusalHits = (window.__legalaiRefusalHits || 0) + 1;
+          return Promise.resolve(new Response(JSON.stringify({ success: false, error: 'TEST_REFUSAL' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return original(input, init);
+      };
+      return true;
+    }).catch(() => false);
+    log('REFUSAL_FETCH_OVERRIDE', overridden ? 'yes' : 'no');
+    const syncBtn = page.locator('button', { has: page.locator('span.sr-only', { hasText: 'مزامنة المكتب' }) }).first();
+    if (!(await syncBtn.count())) throw new Error('زرار المزامنة في البار العلوي مش موجود');
+    let shownToUser = null;
+    let lastBtnState = null;
+    let clicks = 0;
+    for (let i = 0; i < 120 && !shownToUser; i += 1) {
+      // الضغط بيتم مرة كل ~٦ ثواني: لو الضغطة الأولى اتلغت (سحب/انشغال)،
+      // اللي بعدها بتقع، والسحب التلقائي كمان بياخد 403 في نفس الوقت.
+      if (i % 12 === 0) {
+        clicks += 1;
+        await syncBtn.click({ timeout: 10000 }).catch(() => {});
+      }
+      const st = await syncBtn.evaluate((el) => ({
+        label: String(el.innerText || '').replace('مزامنة المكتب', '').trim(),
+        title: el.getAttribute('title') || '',
+        // كلاس problem على اللمبة جوه الزرار، مش على الزرار نفسه.
+        cls: String(el.outerHTML || '').includes('problem') ? 'problem' : '',
+      }));
+      lastBtnState = st;
+      if (/problem/.test(st.cls) || /تعذر إكمال المزامنة|فيه مشكلة|غير متصل/.test(`${st.title} ${st.label}`)) shownToUser = st;
+      else await sleep(500);
+    }
+    const overrideHits = await page.evaluate(() => window.__legalaiRefusalHits || 0).catch(() => 0);
+    log('REFUSAL_HITS', `route=${refused} fetch=${overrideHits} clicks=${clicks}`);
+    if (!shownToUser) throw new Error('رفض المزامنة ما ظهرش للمستخدم على زرار البار العلوي — آخر حالة: ' + JSON.stringify(lastBtnState) + ` route=${refused} fetch=${overrideHits} clicks=${clicks}`);
+    log('FAIL_SHOWN_TO_USER', JSON.stringify({ label: shownToUser.label, title: shownToUser.title.slice(0, 140) }));
+    const afterReport = await readReport();
+    if (!/HTTP 403/.test(afterReport)) {
+      // لو النداء ما اتعملش خالص، الشاشة مش هتقول حاجة — والفحص يقول الفرق
+      // بين «الرفض ماوصلش» و«الرفض وصل ومحدش عرضه».
+      throw new Error(`تقرير المزامنة ما سجّلش HTTP 403 بعد الرفض (route=${refused} fetch=${overrideHits}): ` + JSON.stringify(afterReport.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 10)));
+    }
+    log('SYNC_REPORT_AFTER_REFUSAL', 'HTTP 403');
     log('FAIL_REFUSALS_OBSERVED', refused);
-    log('FAIL_STRIP_AMBER', 'yes');
     await page.screenshot({ path: `${shotBase}-fail.png` });
   } catch (error) {
     proofFailed = true;
-    log('FAIL_STRIP_AMBER', 'not proven');
+    log('FAIL_VISIBLE_TO_USER', 'not proven');
     log('FAIL_PROOF_ERROR', String(error.message).slice(0, 500));
     if (page) await page.screenshot({ path: `${shotBase}-fail.png` }).catch(() => {});
   }
