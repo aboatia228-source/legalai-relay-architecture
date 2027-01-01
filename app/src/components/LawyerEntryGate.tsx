@@ -78,7 +78,7 @@ export const LawyerEntryGate: React.FC<{ onLinked: () => void }> = ({ onLinked }
           <span className="h-px flex-1 bg-slate-200/60 dark:bg-white/10" />
         </div>
         <label className="block space-y-1">
-          <span className="text-[10px] font-bold text-slate-400">عنوان تليفون المدير العام</span>
+          <span className="text-[10px] font-bold text-slate-400">عنوان جهاز المكتب (تليفون المدير العام)</span>
           <input
             data-gate-field="relay-address"
             dir="ltr"
@@ -118,7 +118,7 @@ export const LawyerEntryGate: React.FC<{ onLinked: () => void }> = ({ onLinked }
           onClick={() => void pair()}
           className="w-full rounded-xl bg-amber-500 px-4 py-3 text-xs font-black text-slate-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-50"
         >
-          {busy ? 'بيربط…' : 'اربط وادخل'}
+          {busy ? 'بيربط…' : 'اربط الجهاز بالمكتب'}
         </button>
       </div>
 
