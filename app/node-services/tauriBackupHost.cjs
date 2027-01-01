@@ -8,6 +8,7 @@ const { say, readJob } = require('./hostCommon.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const backup = require('./tauriBackup.cjs');
+const jsonImport = require('./jsonImport.cjs');
 
 
 // المجلد اللي اختاره صاحب المكتب بيتحفظ في ملف صغير جنب المخزن،
@@ -110,8 +111,12 @@ function writeRestoreResult(dataDir, value) {
       });
       say({ ok: true, result: { file: res.file, name: res.name, sizeBytes: res.sizeBytes, files: res.records, createdAt: res.createdAt } });
     } else if (op === 'inspect') {
-      const res = await backup.inspect({ archivePath: job.archivePath, password: job.password });
+      // الفحص قراءة بس: بيقبل أرشيف فيه مفتاح جهاز عشان الشاشة تقدر تعرضه
+      // وتقول للمستخدم إنه قديم، بدل ما ترمي رسالة من غير أي طريق قدام.
+      const res = await backup.inspect({ archivePath: job.archivePath, password: job.password, allowLegacyMachineKeys: true });
       const name = path.basename(String(job.archivePath || ''));
+      const archiveIdentity = res.identity || { instanceId: '', linked: '' };
+      const currentIdentity = backup.readStoreIdentity(job.dataDir);
       say({
         ok: true,
         preview: {
@@ -121,6 +126,15 @@ function writeRestoreResult(dataDir, value) {
           sealed: true, // كل نسخ .laip مقفولة بعبارة المرور
           files: res.files,
           portable: res.portable,
+          schema: res.schema,
+          containsMachineKeys: res.containsMachineKeys,
+          storeSealed: res.storeSealed,
+          hasStore: res.hasStore === true,
+          archiveIdentity: archiveIdentity.instanceId,
+          archiveLinked: archiveIdentity.linked,
+          currentIdentity: currentIdentity.instanceId,
+          currentLinked: currentIdentity.linked,
+          otherOffice: Boolean(archiveIdentity.instanceId && currentIdentity.instanceId && archiveIdentity.instanceId !== currentIdentity.instanceId),
           documents: res.counts ? res.counts.documents : 0,
           counts: res.counts,
           editions: [{ name: 'LegalAIPro_MasterStorage', counts: res.counts }],
@@ -133,19 +147,54 @@ function writeRestoreResult(dataDir, value) {
         dataDir: job.dataDir,
         // الاستعادة على نفس الجهاز بس هي اللي مسموح لها تقبل نسخة فيها مفتاح جهاز.
         allowLegacyMachineKeys: job.allowLegacyMachineKeys === true,
+        // نسخة من مكتب تاني: بتتسترجع بتأكيد معرّفها، والهوية الحالية بتفضل.
+        adoptIdentity: job.adoptIdentity === true,
+        confirm: String(job.confirm || ''),
       });
       writeRestoreResult(job.dataDir, {
         ok: true,
         setAside: res.previousStoreKeptAt || '',
         files: res.files,
+        counts: res.counts || null,
+        archiveCreatedAt: res.archiveCreatedAt || '',
+        verified: res.verified === true,
         at: new Date().toISOString(),
       });
-      say({ ok: true, result: { files: res.files, previousStoreKeptAt: res.previousStoreKeptAt } });
+      say({
+        ok: true,
+        result: {
+          files: res.files,
+          previousStoreKeptAt: res.previousStoreKeptAt,
+          verified: res.verified === true,
+          counts: res.counts || null,
+          archiveCreatedAt: res.archiveCreatedAt || '',
+          archiveIdentity: res.archiveIdentity || '',
+          identityKept: res.identityKept || '',
+          identityNote: res.identityNote || '',
+        },
+      });
+    } else if (op === 'import-json') {
+      // نسخ البرنامج القديمة: إضافة مش استبدال، والهوية والاجهزة ما بتستوردش.
+      const res = jsonImport.importOldBackup({
+        archivePath: job.archivePath,
+        dataDir: job.dataDir,
+        storeKeyHex: process.env.LEGALAI_STORE_KEY,
+      });
+      writeRestoreResult(job.dataDir, {
+        ok: true,
+        imported: true,
+        format: res.format,
+        collections: res.collections,
+        addedTotal: res.addedTotal,
+        file: res.file,
+        archiveCreatedAt: res.createdAt,
+        at: new Date().toISOString(),
+      });
+      say({ ok: true, result: res });
     } else {
       say({ ok: false, error: 'عملية غير معروفة' });
       process.exitCode = 2;
-    }
-  } catch (err) {
+    }  } catch (err) {
     say({ ok: false, error: String((err && err.message) || err) });
     process.exitCode = 1;
   }

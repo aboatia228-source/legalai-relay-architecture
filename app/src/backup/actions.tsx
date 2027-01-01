@@ -139,6 +139,20 @@ export function useBackupJsonActions(deps: any) {
         if (!data || typeof data !== 'object' || Array.isArray(data) || (data.app && data.app !== 'LegalAIPro')) {
           throw new Error('INVALID_BACKUP_HEADER');
         }
+        // ملف مقبول الشكل ومفيهوش أي مجموعة معروفة = مش نسخة البرنامج. قبل كده
+        // كان بيتقبل، ما يستوردش حاجة، ويقول «تم» — وده اللي ضحّك على صاحب المكتب.
+        // نسخة المزامنة (legalai-mesh-backup-v1) مجموعاتها تحت data، فبتتقرا من هناك.
+        const meshBody = data && typeof data.data === 'object' && data.data && !Array.isArray(data.data) ? data.data : null;
+        const KNOWN_COLLECTIONS = ['clients', 'sessions', 'cases', 'executions', 'borrowings', 'notes', 'audioNotes', 'documents', 'reviewCases', 'financeTransactions'];
+        const presentHere = KNOWN_COLLECTIONS.filter((key) => Array.isArray(data[key]));
+        const presentInMesh = meshBody ? KNOWN_COLLECTIONS.filter((key) => Array.isArray(meshBody[key]) || (meshBody[key] && typeof meshBody[key] === 'object')) : [];
+        if (presentHere.length === 0 && presentInMesh.length === 0) {
+          throw new Error('BACKUP_SHAPE_UNKNOWN: الملف ده مش نسخة البرنامج — مفيش أي مجموعة معروفة جوّاه (موكلين، قضايا، جلسات…). مفيش حاجة اتغيّرت.');
+        }
+        if (presentHere.length === 0) {
+          // نسخة المزامنة مجموعاتها تحت data: ليها مسارها في شاشة النسخ الاحتياطي.
+          throw new Error('BACKUP_USE_IMPORTER: دي نسخة مزامنة قديمة (legalai-mesh-backup-v1). استرجعها من «استرجع نسخة قديمة (JSON)» في شاشة النسخ الاحتياطي.');
+        }
         for (const key of ['clients', 'sessions', 'cases', 'executions', 'borrowings', 'notes', 'audioNotes', 'documents', 'reviewCases', 'financeTransactions']) {
           if (data[key] !== undefined && !Array.isArray(data[key])) throw new Error(`INVALID_BACKUP_COLLECTION:${key}`);
         }
@@ -293,9 +307,14 @@ export function useBackupJsonActions(deps: any) {
           reviewCases: nextReviewCases ?? reviewCasesRef.current,
           financeTransactions: nextFinanceTransactions ?? financeRef.current,
         });
-        showToast('✅ تم استرجاع النسخة الاحتياطية بنجاح');
-      } catch {
-        showToast('❌ حدث خطأ أثناء قراءة ملف النسخة الاحتياطية.');
+        // «تم» بعد ما اتأكدنا إن فيه سجلات دخلت فعلًا، مش بعد ما الكود خلص.
+        if (restoredIds.length === 0) {
+          throw new Error('BACKUP_EMPTY: الملف اتقرا بس مفيهوش سجلات تتستورد. مفيش حاجة اتغيّرت.');
+        }
+        showToast(`✅ تم استرجاع النسخة الاحتياطية: ${restoredIds.length} سجل.`);
+      } catch (err) {
+        // السبب بيتقال، مش بيتخبّى ورا «حدث خطأ».
+        showToast(`❌ ${String((err as Error)?.message || 'حدث خطأ أثناء قراءة ملف النسخة الاحتياطية.')}`);
       }
     };
     reader.readAsText(file);

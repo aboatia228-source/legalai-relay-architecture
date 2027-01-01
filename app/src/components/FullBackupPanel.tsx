@@ -16,7 +16,20 @@ export type BackupState = {
   destination?: { folder: string; chosen: boolean; unavailable: boolean };
   restore: null | { ok: boolean; setAside?: string; message?: string };
 };
-type RestorePreview = { ticket: string; createdAt: string; file: string; sealed?: boolean; documents?: number; editions: { name: string; counts: BackupCounts | null }[] };
+type RestorePreview = {
+  ticket: string; createdAt: string; file: string; sealed?: boolean; documents?: number;
+  editions: { name: string; counts: BackupCounts | null }[];
+  // أرشيف فيه مفتاح جهاز (قديم) أو مخزن مقفول: بيتسترجع على الجهاز ده بس، بتأكيد.
+  portable?: boolean; schema?: string; containsMachineKeys?: boolean; storeSealed?: boolean; hasStore?: boolean;
+  // هوية المكتب: معرّف النسخة مقابل معرّف المكتب الحالي.
+  archiveIdentity?: string; currentIdentity?: string; archiveLinked?: string; currentLinked?: string; otherOffice?: boolean;
+};
+type RestoreResult = { verified?: boolean; counts?: BackupCounts | null; archiveCreatedAt?: string; archiveIdentity?: string; identityKept?: string; identityNote?: string; previousStoreKeptAt?: string };
+/** نسخ البرنامج القديمة (JSON): عدّ لكل مجموعة بيتقاس من المخزن بعد الكتابة. */
+type ImportedReport = {
+  format?: string; file?: string; addedTotal?: number; archiveCreatedAt?: string; skippedDeleted?: number; keptAt?: string;
+  collections?: Record<string, { label: string; before: number; added: number; after: number }>;
+};
 export type FullBackupAPI = {
   state(): Promise<BackupState>;
   chooseFolder(payload: { kind: 'local' | 'offsite'; suggested?: boolean }): Promise<BackupState>;
@@ -25,7 +38,8 @@ export type FullBackupAPI = {
   runNow(): Promise<BackupState>;
   runPortable(payload: { passphrase: string }): Promise<BackupState>;
   inspect(payload?: { passphrase?: string; retry?: boolean }): Promise<RestorePreview | null>;
-  restore(payload: { ticket: string }): Promise<{ queued: boolean }>;
+  restore(payload: { ticket: string; allowLegacy?: boolean; adoptIdentity?: boolean; confirm?: string }): Promise<{ queued: boolean; ok?: boolean; result?: RestoreResult }>;
+  importOldBackup?(): Promise<ImportedReport | null>;
 };
 
 const cta = 'rounded-lg border border-amber-400/60 bg-amber-100 px-3 py-2 text-xs font-bold text-amber-950 hover:bg-amber-200 disabled:opacity-50 dark:bg-amber-500/15 dark:text-amber-100';
@@ -102,6 +116,8 @@ export function FullBackupPanel({ api, initialState }: { api: FullBackupAPI; ini
   const [archiveAck, setArchiveAck] = useState(false);
   const [restorePass, setRestorePass] = useState('');
   const [preview, setPreview] = useState<RestorePreview | null>(null);
+  const [restoreOutcome, setRestoreOutcome] = useState<RestoreResult | null>(null);
+  const [oldImport, setOldImport] = useState<ImportedReport | null>(null);
   const enabled = !(busy || state?.busy);
   // سقف لكل عملية: لو النسخة اتأخرت، الشاشة تفك وحدها وتقول إنها لسه شغالة.
   const run = async (fn: () => Promise<BackupState>) => {
@@ -111,10 +127,32 @@ export function FullBackupPanel({ api, initialState }: { api: FullBackupAPI; ini
     finally { setBusy(false); }
   };
   const inspect = async (retry = false) => {
-    setBusy(true); setFeedback(''); setPreview(null);
-    try { setPreview(await api.inspect(retry ? { retry, passphrase: restorePass } : {})); }
+    setBusy(true); setFeedback(''); setPreview(null); setRestoreOutcome(null);
+    try { setPreview(await withCeiling(api.inspect(retry ? { retry, passphrase: restorePass } : {}), 120000, 'فحص النسخة')); }
     catch (e) { setFeedback(String((e as Error).message).replace(/^Error invoking remote method [^:]*: (Error: )?/, '')); }
     finally { setRestorePass(''); setBusy(false); }
+  };
+  // الاستعادة مش بتخلص لما الكتابة ترجع: الغلاف بيقيس اللي في النسخة مقابل اللي
+  // على القرص، و«تم» ما بتتعرضش غير بعد ما القياس ينجح. المهلة بتقول للمستخدم
+  // إن العملية لسه شغالة بدل ما الزرار يتجمد.
+  const doRestore = async (extra: { allowLegacy?: boolean; adoptIdentity?: boolean; confirm?: string }) => {
+    if (!preview) return;
+    setBusy(true); setFeedback(''); setRestoreOutcome(null);
+    try {
+      const res = await withCeiling(
+        api.restore({ ticket: preview.ticket, ...extra }),
+        180000,
+        'الاستعادة'
+      );
+      const result = (res && res.result) || null;
+      if (result && result.verified === false) {
+        setFeedback('الاستعادة رجعت من غير تحقق — ما بتتعرضش كنجاح. النسخة السابقة محفوظة جانبًا.');
+      } else {
+        setRestoreOutcome(result);
+      }
+    } catch (e) {
+      setFeedback(String((e as Error).message).replace(/^Error invoking remote method [^:]*: (Error: )?/, ''));
+    } finally { setBusy(false); }
   };
   if (!state) return <section className={card}><h3 className="font-bold">النسخة الكاملة المشفرة</h3>
     {stateError
@@ -183,8 +221,63 @@ export function FullBackupPanel({ api, initialState }: { api: FullBackupAPI; ini
         <p className="break-all text-xs"><bdi>{preview.file}</bdi> · {when(preview.createdAt)}</p>
         <p className={detail}>{preview.sealed ? 'نسخة كاملة مشفرة: فيها البيانات والمستندات، ومحتاجة عبارة المرور اللي عملتها بيها.' : 'نسخة سريعة: فيها البيانات، ومستندات السكانر مش جوّاها.'}</p>
         {preview.editions.map((item) => <div key={item.name}><p className={detail}>{item.name === 'LegalAIPro_MasterStorage' ? 'قاعدة المكتب' : 'بيانات المكتب'}</p>{item.counts && <Counts counts={item.counts} />}</div>)}
+        {/* قاعدة المكتب جوه النسخة: من غيرها الاستعادة بتكتب ملفات وبتسيب القضايا زي ما هي. */}
+        {preview.hasStore === false && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-900 dark:border-red-400/40 dark:bg-red-500/10 dark:text-red-200">النسخة دي مفيهاش قاعدة المكتب، فمفيش قضايا هترجع منها. مفيش حاجة اتلمست في المكتب — اختار نسخة كاملة من داخل البرنامج.</p>}
+        {preview.otherOffice && <div className="space-y-1 rounded-lg border border-amber-400/70 bg-amber-50 p-2 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          <p className="font-semibold">النسخة دي من مكتب تاني.</p>
+          <p>معرّف النسخة: <bdi dir="ltr" className="font-mono">{preview.archiveIdentity}</bdi></p>
+          <p>معرّف مكتبك الحالي: <bdi dir="ltr" className="font-mono">{preview.currentIdentity}</bdi></p>
+          <p>البيانات هترجع من النسخة، وهوية المكتب الحالية هي اللي هتفضل. لو النسخة دي مش بتاعتك، ما تكملش.</p>
+        </div>}
+        {preview.portable === false && <div className="space-y-1 rounded-lg border border-amber-400/70 bg-amber-50 p-2 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          <p className="font-semibold">النسخة دي فيها مفتاح جهاز قديم (أو مخزن مقفول بمفتاحه)، فمش بتفتح على جهاز تاني.</p>
+          <p>على الجهاز ده بنقدر نسترجعها، وده اللي الزرار اللي تحت بيعمله.</p>
+          {preview.archiveLinked ? <p>الحساب اللي كان مربوط وقت ما اتعملت: <bdi dir="ltr">{preview.archiveLinked}</bdi></p> : null}
+          {preview.schema ? <p>شكل النسخة: <bdi dir="ltr" className="font-mono">{preview.schema}</bdi></p> : null}
+        </div>}
+        <p className={detail}>النسخة الحالية هتتحفظ جانبًا مقفولة بعبارة المرور قبل الاستبدال، وبترجع منها من نفس الشاشة لو حصل حاجة.</p>
         <p className={detail}>اقفل النسخة التانية الأول. البرنامج هيركن البيانات الحالية في مجلد منفصل، وبعدها يستعيد النسخة ويعيد التشغيل.</p>
-        <button type="button" className={cta} disabled={!enabled} onClick={async () => { setBusy(true); try { await api.restore({ ticket: preview.ticket }); } catch (e) { setFeedback(String((e as Error).message).replace(/^Error invoking remote method [^:]*: (Error: )?/, '')); } finally { setBusy(false); } }}>استعادة النسخة دي</button>
+        {preview.hasStore !== false && <button type="button" className={cta} disabled={!enabled}
+          onClick={() => void doRestore({
+            ...(preview.portable === false ? { allowLegacy: true } : {}),
+            ...(preview.otherOffice ? { adoptIdentity: true, confirm: String(preview.archiveIdentity || '') } : {}),
+          })}>
+          {preview.otherOffice ? `استرجع نسخة المكتب القديم (${preview.archiveIdentity})` : preview.portable === false ? 'استرجاع على الجهاز ده' : 'استعادة النسخة دي'}
+        </button>}
+        {restoreOutcome && <div className="space-y-1 rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-950 dark:border-emerald-400/40 dark:bg-emerald-500/10 dark:text-emerald-100">
+          <p className="font-semibold">الاستعادة تمت، واتأكدنا من النسخة نفسها مش من رسالة نجاح.</p>
+          {restoreOutcome.counts ? <Counts counts={restoreOutcome.counts} /> : null}
+          <p>تاريخ النسخة: {when(restoreOutcome.archiveCreatedAt)}</p>
+          {restoreOutcome.identityNote ? <p>{restoreOutcome.identityNote}</p> : null}
+          {restoreOutcome.previousStoreKeptAt ? <p>النسخة اللي كانت قبل الاستعادة: <bdi>{restoreOutcome.previousStoreKeptAt}</bdi> — بترجع منها بنفس عبارة المرور.</p> : null}
+        </div>}
+      </div>}
+      {/* نسخ البرنامج القديمة: ملفات JSON اللي اتعملت قبل 0.0.1. مسار لوحده
+          لأنها مش .laip ومش مخزن: بتتقرا وتتضاف للمكتب الحالي. */}
+      {api.importOldBackup && <div className="mt-3 space-y-2 rounded-lg border border-slate-300 p-3 dark:border-white/20">
+        <p className="text-xs font-bold">نسخ البرنامج القديمة (JSON)</p>
+        <p className={detail}>النسخ اللي اتعملت قبل 0.0.1 (ملفات .json زي Legal_Office_Backup أو backup_..._pre_restore). بتتضاف للمكتب الحالي مش بتمسح اللي فيه، والهوية والأجهزة والإعدادات مش بتتستورد منها.</p>
+        <button type="button" className={quiet} disabled={!enabled}
+          onClick={async () => {
+            setBusy(true); setFeedback(''); setOldImport(null);
+            try {
+              const r = await withCeiling(api.importOldBackup!(), 180000, 'استيراد النسخة القديمة');
+              if (r) setOldImport(r);
+            } catch (e) {
+              setFeedback(String((e as Error).message).replace(/^Error invoking remote method [^:]*: (Error: )?/, ''));
+            } finally { setBusy(false); }
+          }}>
+          استرجع نسخة قديمة (JSON)
+        </button>
+        {oldImport && <div className="space-y-1 rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-950 dark:border-emerald-400/40 dark:bg-emerald-500/10 dark:text-emerald-100">
+          <p className="font-semibold">الاستيراد تم واتعدّ من المخزن: اتضاف {formatNumber(oldImport.addedTotal || 0)} سجل.</p>
+          {oldImport.file ? <p><bdi>{oldImport.file}</bdi>{oldImport.archiveCreatedAt ? ` · ${when(oldImport.archiveCreatedAt)}` : ''}</p> : null}
+          {Object.entries(oldImport.collections || {}).map(([key, row]) => (
+            <p key={key}>{row.label}: كان {formatNumber(row.before)} · اتضاف {formatNumber(row.added)} · بقى {formatNumber(row.after)}</p>
+          ))}
+          {oldImport.skippedDeleted ? <p>سجلات معلّمة كمحذوفة ما اتستوردتش: {formatNumber(oldImport.skippedDeleted)}</p> : null}
+          {oldImport.keptAt ? <p>نسخة المكتب قبل الاستيراد: <bdi>{oldImport.keptAt}</bdi> — لو الاستيراد غلط، دي اللي ترجع منها.</p> : null}
+        </div>}
       </div>}
     </section>
   </div>;
