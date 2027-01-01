@@ -3,10 +3,10 @@
  * بوابة شكل سطح الأندرويد: كل دالة في السطح الفاضي لازم ترجّع نفس **شكل**
  * اللي الكمبيوتر بيرجّعه.
  *
- * السبب: `useBackupState` في نسخة الأندرويد رجّعت undefined مرة، وApp بيفكّ
- * `{ state }` منها — يعني الحزمة تقع على التليفون قبل أي رسم (شاشة بيضا)،
- * وtsc مش شايفها (الـalias بيروح للنسخة الحقيقية)، والبوابات اللي بتدور على
- * نصوص في الحزمة مش شايفة الشكل. البوابة دي بتنفّذ الدوال نفسها وتفحص الناتج.
+ * السبب: دالة في السطح الفاضي رجّعت undefined مرة، وApp بيفكّ منها — يعني
+ * الحزمة تقع على التليفون قبل أي رسم (شاشة بيضا)، وtsc مش شايفها (الـalias
+ * بيروح للنسخة الحقيقية)، والبوابات اللي بتدور على نصوص مش شايفة الشكل.
+ * `useBackupState` اتشالت مع نظام النسخة الكاملة المشفرة، فمش جزء من العقد.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,7 +26,6 @@ const constants = await import('./src/backup/constants.stub.ts');
 // نفسها هنحسب إن الخاصية ناقصة وهي موجودة.
 const shape = (v) => (v && typeof v === 'object' ? Object.keys(v) : String(v === undefined ? 'undefined' : typeof v));
 const out = {
-  useBackupState: shape(stub.useBackupState()),
   useBackupJsonActions: shape(actions.useBackupJsonActions()),
   makeBackupPanelProps: shape(constants.makeBackupPanelProps()),
   makeBackupScreenProps: shape(constants.makeBackupScreenProps()),
@@ -51,7 +50,6 @@ if (raw.trim()) {
     else pass(`${name} بترجّع الشكل الصح (${keys.join(', ')})`);
   };
   // نفس اللي App بيفكّه من الدالة الحقيقية.
-  need('useBackupState', out.useBackupState, ['state', 'setState', 'error']);
   need('useBackupJsonActions', out.useBackupJsonActions, []);
   need('makeBackupPanelProps', out.makeBackupPanelProps, []);
   need('makeBackupScreenProps', out.makeBackupScreenProps, []);
