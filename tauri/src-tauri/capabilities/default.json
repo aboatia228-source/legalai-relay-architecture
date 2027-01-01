@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "صلاحيات النوافذ المحلية (tauri://) — شاشة الإعداد وشاشة المشكلة",
+  "windows": [
+    "main",
+    "setup",
+    "startup-problem",
+    "starting"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open"
+  ]
+}
