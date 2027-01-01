@@ -93,15 +93,27 @@ try {
     return '200';
   });
 
-  if (others?.file_transfer_id) {
-    const denied = await fetch(`${LAN}/api/mesh/files/${others.file_transfer_id}/0`, { headers: { 'x-legalai-device-id': 'phone_law', authorization: `Bearer ${tokenLaw}` } });
+  // القاعدة ٣ (قرار محمد ١ يناير ٢٠٢٧): قايمة المحامي ما بتوريهوش صفوف مستندات
+  // محامي تاني — لا الاسم ولا المرجع. والرفض نفسه لازم يفضل بالاسم على السيرفر:
+  // طلب مباشر لمرجع المستند التاني بيرجع 403 DOCUMENT_NOT_YOURS.
+  // المرجع بيتجاب بهوية المكتب (اللي بيشوف كل حاجة) مش من قايمة المحامي.
+  // المرجع بيتجاب من سحب صاحب المستند نفسه (محامي تاني مربوط) — مش من قايمة
+  // المحامي، ومش من نسخة المكتب (نسخة المكتب مش بتحمل مراجع نقل).
+  const tokenLaw2 = await pair('phone_law2', 'u_law2');
+  const otherPull = await dev('GET', '/api/sync', 'phone_law2', tokenLaw2);
+  const otherDoc = (otherPull.body?.documents || []).find((d) => d.id === 'doc_b');
+  if (want('٣')) check('٣) المحامي مرفوض بالاسم لمستند مش من حقه، وقايمته ما بتوريهوش', () => {
+    assert(!others, 'قايمة المحامي فيها صف مستند مش من حقه');
+    assert(otherDoc && otherDoc.file_transfer_id, 'مرجع المستند التاني مش موجود في نسخة المكتب');
+    return 'listing-clean';
+  });
+  if (otherDoc?.file_transfer_id) {
+    const denied = await fetch(`${LAN}/api/mesh/files/${otherDoc.file_transfer_id}/0`, { headers: { 'x-legalai-device-id': 'phone_law', authorization: `Bearer ${tokenLaw}` } });
     const body = await denied.json().catch(() => ({}));
-    if (want('٣')) check('٣) المحامي مرفوض بالاسم لمستند مش من حقه', () => {
+    if (want('٣')) check('٣ب) الطلب المباشر لمستند مش من حقه مرفوض بالاسم', () => {
       assert(denied.status === 403 && body?.error === 'DOCUMENT_NOT_YOURS', `status ${denied.status} ${JSON.stringify(body).slice(0, 120)}`);
       return body.error;
     });
-  } else {
-    if (want('٣')) check('٣) المحامي مرفوض بالاسم لمستند مش من حقه', () => { throw new Error('صف المستند التاني مش ظاهر للسحب'); });
   }
 
   // إعادة تشغيل المكتب: البايتات لازم تفضل ملك المكتب.
