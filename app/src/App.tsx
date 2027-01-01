@@ -93,6 +93,9 @@ import { AIAssistantTab, FloatingLegalRobot } from 'virtual:legalai-judicial-ai-
 export default function App() {
   // Role & permission session: nothing renders until a role is known.
   const session = useSession();
+  // تنبيه سيرفر المكتب: بيظهر مرة لكل كود، وبيفتح «الربط والمزامنة» بتقرير
+  // يتنسخ. المكتب ما بيقفش على شاشة انتظار ولا على زرار إعادة محاولة.
+  const [hubNoticeClosed, setHubNoticeClosed] = useState('');
   const roleProfile: RoleProfile | null = session.state.profile;
   // نقطة قائمة الاعتماد في البار العلوي: رقم المكتب (مش عدّاد محلي)، وبيتوقف
   // خالص لدور مش من حقه القائمة.
@@ -965,6 +968,35 @@ export default function App() {
           {/* «إعدادات النسخ» كانت بتفتح تبويب الإعدادات العام (إعدادات المستخدم)
               بدل شاشة النسخ الاحتياطي نفسها. */}
           <BackupBanner state={desktopBackup} onSettings={() => setActiveTab((BACKUP_TAB_ID || 'settings') as TabId)} />
+
+          {/* مشكلة في سيرفر المكتب: المكتب بيدخل الواجهة برضه، والتنبيه ده هو
+              اللي بيقول السبب ويفتح «الربط والمزامنة» بتقرير يتنسخ. */}
+          {session.state.hubNotice && hubNoticeClosed !== session.state.hubNotice.code && (
+            <div className="app-status-banner mx-2 mt-2 flex flex-wrap items-center gap-2 p-2.5 text-xs" role="status">
+              <span className="flex-1">{session.state.hubNotice.message}</span>
+              <button
+                type="button"
+                className="app-status-banner__action"
+                onClick={() => { setUsersSyncTab('sync'); setActiveTab('users-sync'); }}
+              >
+                الربط والمزامنة
+              </button>
+              <button
+                type="button"
+                className="app-status-banner__action"
+                onClick={() => { void navigator.clipboard?.writeText(session.state.hubNotice!.report).catch(() => {}); }}
+              >
+                نسخ التقرير
+              </button>
+              <button
+                type="button"
+                className="app-status-banner__action"
+                onClick={() => setHubNoticeClosed(session.state.hubNotice!.code)}
+              >
+                إخفاء
+              </button>
+            </div>
+          )}
 
           {/* Tab Views Container */}
           <main

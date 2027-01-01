@@ -61,6 +61,12 @@ export interface SessionState {
   offline: boolean;
   /** The manager revoked this device from the office screen. */
   revoked: boolean;
+  /**
+   * مشكلة في سيرفر المكتب: المكتب بيدخل الواجهة برضه (قرار ١٩ ديسمبر، وأكده
+   * ١ يناير)، والتنبيه ده هو اللي بيقول السبب ويفتح «الربط والمزامنة» بتقرير
+   * يتنسخ — بدل شاشة انتظار بتحبس المكتب قصاده.
+   */
+  hubNotice?: { code: string; message: string; report: string } | null;
   /** Routes this hub build actually has (from /api/health). */
   hubCapabilities: string[];
   /** Last concrete server message, shown to the user instead of a generic one. */
@@ -301,6 +307,33 @@ export function useSession(): SessionController {
    * لوحده. مفيش أي طريق يودي المكتب على بوابة الأجهزة.
    */
   const refreshOffice = useCallback(async () => {
+    // قرار صاحب المكتب: المكتب بيدخل الواجهة من مخزنه على طول. مفيش شاشة
+    // انتظار ولا زرار «إعادة المحاولة» بيقف قصاده: لو السيرفر فيه مشكلة،
+    // البرنامج بيدخل برضه ويرفع تنبيه بيفتح «الربط والمزامنة» وفيه تقرير
+    // يتنسخ. (البورت من الخط الرئيسي — باتش «المكتب بيفتح من غير انتظار».)
+    const enterAnyway = (code: string, message: string): boolean => {
+      const cached = readCachedProfile();
+      if (!cached || cached.disabled) return false;
+      const report = [
+        'تقرير سيرفر المكتب',
+        `الكود: ${code}`,
+        `السبب: ${message}`,
+        `العنوان: ${typeof location !== 'undefined' ? location.host : ''}`,
+        `الوقت: ${new Date().toISOString()}`,
+      ].join('\n');
+      setState({
+        ...EMPTY_STATE,
+        status: 'ready',
+        profile: cached,
+        authUser: { uid: cached.uid, email: cached.email || null, displayName: cached.displayName || null, photoURL: null },
+        hubAvailable: false,
+        hubClaimed: true,
+        offline: true,
+        detail: code,
+        hubNotice: { code, message, report },
+      });
+      return true;
+    };
     let contract = await hubHealthContract();
     if (contract.ok && !contract.readiness) {
       // الهب بيرد بالرد العام بس ({ok:true}) من غير عقد جاهزية: السر لسه ما
@@ -310,7 +343,8 @@ export function useSession(): SessionController {
       contract = await hubHealthContract();
     }
     if (!contract.ok) {
-      // الهب ما ردّش لسه. ده مش «المكتب غير متاح»: المكتب نفسه هو اللي بيفتح.
+      // الهب ما ردّش لسه. المكتب بيدخل برضه، والتنبيه هو اللي بيشرح.
+      if (enterAnyway('OFFICE_HUB_STARTING', 'سيرفر المكتب ما ردّش لسه. البرنامج فتح على بيانات المكتب المحفوظة، والمزامنة هترجع لوحدها أول ما السيرفر يقوم.')) return;
       setState({
         ...EMPTY_STATE,
         status: 'starting',
@@ -324,6 +358,7 @@ export function useSession(): SessionController {
     const readiness = contract.readiness;
     if (readiness && readiness.phase === 'failed') {
       // فشل حقيقي أعلنه الهب نفسه (مش مهلة من عندنا).
+      if (enterAnyway('OFFICE_READY_FAILED', `المكتب ما قدرش يجهّز نفسه: ${readiness.reason || 'سبب غير مسمّى'}.`)) return;
       setState({
         ...EMPTY_STATE,
         status: 'error',
@@ -342,6 +377,7 @@ export function useSession(): SessionController {
         const probe = await hubWhoami();
         const code = String(probe?.refusal?.error || '');
         if (code && !OFFICE_TRANSIENT_CODES.includes(code)) {
+          if (enterAnyway(`OFFICE_WHOAMI:${code}`, officeRefusalMessage(code, probe?.refusal?.message))) return;
           writeCachedProfile(null);
           setState({
             ...EMPTY_STATE,
@@ -354,6 +390,9 @@ export function useSession(): SessionController {
           return;
         }
       }
+      if (enterAnyway(readiness ? 'OFFICE_PREPARING' : 'OFFICE_CONTRACT_MISSING', readiness
+        ? `جهاز المكتب بيفتح: ${readiness.reason || 'بيجهّز'}.`
+        : 'سيرفر المكتب بيرد، بس عقد الجاهزية لسه ما وصلش. البرنامج بيعرض بياناته المحفوظة.')) return;
       setState({
         ...EMPTY_STATE,
         status: 'starting',
@@ -395,6 +434,9 @@ export function useSession(): SessionController {
     // حقيقي بكوده المسمّى، والفحص بيعيد لوحده في الحالتين.
     const refusal = who.refusal || null;
     const pending = !refusal || OFFICE_TRANSIENT_CODES.includes(String(refusal.error || ''));
+    // آخر ملجأ: المكتب بيدخل ببياناته المحفوظة، والتنبيه بيقول السبب.
+    if (enterAnyway(refusal ? `OFFICE_WHOAMI:${String(refusal.error || '')}` : 'OFFICE_WHOAMI_UNAVAILABLE',
+      refusal ? officeRefusalMessage(String(refusal?.error || ''), refusal?.message) : 'هوية جهاز المكتب لسه بتتسجل.')) return;
     if (!pending) writeCachedProfile(null);
     setState({
       ...EMPTY_STATE,

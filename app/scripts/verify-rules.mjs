@@ -88,6 +88,7 @@ const rules = [
   ['اسم المنتج ورقمه من مصدر واحد: tauri.conf + package.json + Cargo.toml + Cargo.lock + العنوان + كاباسيتور + أندرويد + الـmanifest + hooks + الوركفلو، ومفيش اسم قديم في كود بيظهر للمستخدم', 'scripts/verify-product-name.mjs'],
   ['الخبراء: بيوصلوا في السحب، وبيتدفعوا، وبيترجعوا متطبّعين — الاختبار كان موجود بره البوابة', 'scripts/tests/experts-sync.test.mjs'],
   ['قسم القضية ونوعها: النوع من قايمة القسم بس، ونوع قسم تاني أو نوع مخترع بيترجع فاضي مش بيتحفظ', 'scripts/tests/case-taxonomy.test.ts'],
+  ['المكتب بيدخل الواجهة ومابيقفش على شاشة انتظار: تنبيه بيفتح «الربط والمزامنة» بتقرير يتنسخ', 'scripts/tests/office-no-waiting-screen.test.mjs'],
 ];
 
 // --from N / --to M: نطاق قواعد (للتحقق على دفعتين لما المصفوفة تطول).
