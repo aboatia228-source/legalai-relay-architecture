@@ -14,7 +14,10 @@ export const SYNC_ENTITY_MODULES: Record<string, string> = {
   archive: 'cases',
   sessions: 'calendar-sessions',
   hearings: 'calendar-sessions',
-  documents: 'case-document-scanner',
+  // المستندات سجلات قضية، مش أداة المسح: المحامي مالوش ماسح (قرار ١ يناير 2027)
+  // وبيفضل يشوف مستندات قضاياه. لو ربطناها بالماسح، قرار الماسح كان هيشيل
+  // بياناته من المزامنة — وده اللي حصل فعلًا ووقّع ٣ قواعد.
+  documents: 'cases',
   executions: 'execution-notices',
   borrowings: 'borrowing',
   notes: 'notes',
