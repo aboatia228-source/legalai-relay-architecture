@@ -61,7 +61,7 @@ export function BackupSettingsSection({ onOpenBackupScreen }: { onOpenBackupScre
         {isBackupsExpanded && (
           <div className="rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/[0.03] p-4 text-xs text-slate-500 dark:text-slate-300">
             <p className="font-semibold text-slate-200">النسخ الاحتياطي بقى في مكان واحد</p>
-            <p className="mt-1">النسخة السريعة (JSON) والنسخة الكاملة المشفرة اللي فيها مستندات السكانر، مع آخر نسخة وامتى وحجمها والاستعادة، كلهم في شاشة «النسخ الاحتياطي» اللي في القائمة الجانبية.</p>
+            <p className="mt-1">النسخة السريعة (JSON) وآخر نسخة وامتى وحجمها، واسترجاع نسخة قديمة من ملف JSON — كلهم في شاشة «النسخ الاحتياطي» اللي في القائمة الجانبية.</p>
             <button type="button" onClick={() => onOpenBackupScreen?.()} className="mt-2 rounded-lg border border-slate-200/70 dark:border-white/10 bg-white/[0.06] hover:bg-white/[0.12] px-3.5 py-2 font-semibold text-slate-200 cursor-pointer">افتح شاشة النسخ الاحتياطي</button>
           </div>
         )}

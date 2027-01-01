@@ -12,11 +12,9 @@ declare module 'virtual:legalai-backup' {
 declare module 'virtual:legalai-backup-ui' {
   import type React from 'react';
   export const BackupScreen: React.FC<any>;
-  export const BackupBanner: React.FC<any>;
-  export const FullBackupPanel: React.FC<any>;
+  export const OldJsonImportPanel: React.FC<any>;
   export const BackupSettingsSection: React.FC<any>;
-  export const useBackupState: (api?: unknown) => { state: any };
-  export type FullBackupAPI = any;
+  export type OldJsonImportAPI = any;
 }
 
 declare module 'virtual:legalai-backup-actions' {

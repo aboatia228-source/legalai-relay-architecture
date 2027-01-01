@@ -26,7 +26,7 @@ import { FinanceTab } from './components/FinanceTab';
 import { GovBrowserTab } from './components/GovBrowserTab';
 import { EncyclopediaTab } from './components/EncyclopediaTab';
 import { SettingsTab } from './components/SettingsTab';
-import { BackupScreen, BackupBanner, useBackupState } from 'virtual:legalai-backup-ui';
+import { BackupScreen } from 'virtual:legalai-backup-ui';
 import { BACKUP_TAB_ID, makeBackupPanelProps, makeBackupScreenProps } from 'virtual:legalai-backup';
 import { P2pSettingsPanel } from './components/P2pSettingsPanel';
 import { OfficeServerStatus } from './components/OfficeServerStatus';
@@ -113,7 +113,6 @@ export default function App() {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   // زر «المزيد» بيدي موضعه، والقايمة بتتفتح ملزوقة فيه (قرار المستخدم 26 ديسمبر).
   const [moreAnchor, setMoreAnchor] = useState<{ left: number; top: number; width: number } | null>(null);
-  const { state: desktopBackup } = useBackupState(window.electronAPI?.platform === 'win32' && canAccessModule(roleProfile, 'settings') ? window.electronAPI.backup : undefined);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   // على جهاز المكتب نفسه: عدد الأجهزة المربوطة فعلاً، عشان الشريط يقول
   // «المكتب الرئيسي» وحالة الربط، مش «متصل بالمكتب» كأنه جهاز بيتصل بنفسه.
@@ -967,7 +966,6 @@ export default function App() {
           {/* شريط تنبيه النسخ الاحتياطي للمكتب بس: التليفون مش بيعمل نسخ. */}
           {/* «إعدادات النسخ» كانت بتفتح تبويب الإعدادات العام (إعدادات المستخدم)
               بدل شاشة النسخ الاحتياطي نفسها. */}
-          <BackupBanner state={desktopBackup} onSettings={() => setActiveTab((BACKUP_TAB_ID || 'settings') as TabId)} />
 
           {/* مشكلة في سيرفر المكتب: المكتب بيدخل الواجهة برضه، والتنبيه ده هو
               اللي بيقول السبب ويفتح «الربط والمزامنة» بتقرير يتنسخ. */}

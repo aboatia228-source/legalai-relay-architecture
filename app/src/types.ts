@@ -1,4 +1,4 @@
-import type { FullBackupAPI } from './components/FullBackupPanel';
+import type { OldJsonImportAPI } from './components/FullBackupPanel';
 
 export interface Client {
   branchId?: string;
@@ -664,7 +664,7 @@ export interface P2pPairingResult {
 }
 
 export interface ElectronAPI {
-  backup?: FullBackupAPI;
+  backup?: OldJsonImportAPI;
   isElectron: boolean;
   platform?: string;
   openFolder?: (path: string) => Promise<{ success: boolean; error?: string }>;

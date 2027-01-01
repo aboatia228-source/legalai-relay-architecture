@@ -7,8 +7,8 @@ export const BACKUP_TAB_ID = 'backup' as const;
 export const BACKUP_NAV_TEXT = {
   label: 'النسخ الاحتياطي',
   shortLabel: 'النسخ الاحتياطي',
-  purpose: 'النسخة الاحتياطية الكاملة والمشفرة، واستعادتها، ومتابعة آخر نسخة.',
-  steps: ['«النسخ الاحتياطي» ← اختر مجلد النسخ أول مرة.', '«نسخة جديدة» لعمل نسخة، و«استعادة» لاختيار نسخة ورجوع البيانات.'],
+  purpose: 'نسخة سريعة من بيانات المكتب، واسترجاع نسخة قديمة من ملف JSON.',
+  steps: ['«النسخ الاحتياطي» ← اعمل نسخة سريعة، أو استرجع نسخة قديمة من ملف JSON.'],
 } as const;
 export const BACKUP_SETTINGS_PURPOSE_SUFFIX = ' والنسخ الاحتياطي.';
 export const BACKUP_DASHBOARD_ROW_LABEL = 'النسخ الاحتياطي';
