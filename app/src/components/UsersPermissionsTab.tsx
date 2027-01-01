@@ -26,6 +26,7 @@ import {
   ALL_MODULES,
   PERMISSION_MATRIX,
   roleDefaultModules,
+  isModuleHardClosedForRole,
   ROLE_LABELS,
   ROLE_ORDER,
   OFFICE_AUTHORITY_LABEL,
@@ -1047,7 +1048,9 @@ export const UsersPermissionsTab: React.FC<Props> = ({ actor, onNotify }) => {
                         يتوقف في الواجهة وفي المكتب نفسه (الدفع والقراءة).
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                        {ALL_MODULES.map((module) => {
+                        {/* الأقسام المقفولة على الدور ما بتظهرش كخيار أصلاً: مربّع
+                            اختيار بيفتح حاجة مقفولة قفلة نهائية = وهم للمستخدم. */}
+                        {ALL_MODULES.filter((module) => !isModuleHardClosedForRole(user.role, module)).map((module) => {
                           const checked = moduleDraft.includes(module);
                           return (
                             <label

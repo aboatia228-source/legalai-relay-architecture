@@ -38,7 +38,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   general_manager: 'الرئيس: كل الأقسام وكل الفروع، وصلاحياته زي المكتب بالكامل.',
-  assistant_lawyer: 'القضايا والجلسات والمستندات والملاحظات وماسح المستندات وتحليل القضايا ومراجعة القضايا والمصروفات الميدانية، مع الموسوعة والذكاء الصناعي والمتصفح الحكومي. بدون مالية وبدون حسابات موكلين.',
+  assistant_lawyer: 'القضايا والجلسات والمستندات والملاحظات وتحليل القضايا ومراجعة القضايا والمصروفات الميدانية، مع الموسوعة والذكاء الصناعي والمتصفح الحكومي. بدون مالية وبدون حسابات موكلين وبدون ماسح مستندات.',
 };
 
 /** Every gated surface in the app. Keys match `TabId` so navigation can be filtered directly. */
@@ -138,8 +138,10 @@ export const PERMISSION_MATRIX = {
   // النسخ الاحتياطي: زي الإعدادات، متاح لكل من يستخدم البرنامج — وبيتضاف من
   // سطح النسخ وقت البناء، فمفتاحه مش موجود خالص في حزمة الأندرويد.
   ...(BACKUP_TAB_ID ? { [BACKUP_TAB_ID]: ['general_manager'] as UserRole[] } : {}),
-  // أدوات عمل على القضايا: متاحة للمحامي المساعد أيضاً
-  'case-document-scanner': ['general_manager', 'assistant_lawyer'],
+  // الماسح للمدير العام بس: قرار محمد 1 يناير 2027 «المحامى ملوش مسح» —
+  // المحامي مالوش مسح خالص، مش مخفي عنه: الشاشة مش في قايمة صلاحياته أصلاً،
+  // ومفيش «ارفع للمدير العام» بدالها.
+  'case-document-scanner': ['general_manager'],
   'review-cases': ['general_manager', 'assistant_lawyer'],
   // دليل الخبراء: أداة عمل على القضايا زي قيد الاطلاع — للمدير العام والمساعد.
   experts: ['general_manager', 'assistant_lawyer'],
@@ -154,6 +156,25 @@ export const FINANCE_MODULES: ModuleKey[] = ['finance'];
  * اللي ليه عنده: المصروفات الميدانية (field-expenses) وبس.
  */
 export const FINANCE_HARD_CLOSED_ROLES: UserRole[] = ['assistant_lawyer'];
+
+/**
+ * أقسام مقفولة على دور معيّن قفلة نهائية: مفيش استثناء لحساب يفتحها.
+ * الماسح بقى كده للمحامي بقرار محمد 1 يناير 2027 («المحامى ملوش مسح») — مش
+ * مخفي عنه، ومفيش «ارفع للمدير العام» بداله.
+ */
+export const ROLE_HARD_CLOSED_MODULES: Partial<Record<UserRole, ModuleKey[]>> = {
+  assistant_lawyer: ['case-document-scanner'],
+};
+
+/** القسم مقفول على الدور ده مهما كان استثناء الحساب؟ */
+export function isModuleHardClosedForRole(
+  role: UserRole | string | null | undefined,
+  module: ModuleKey | string
+): boolean {
+  const known = normalizeRole(role);
+  if (!known) return false;
+  return (ROLE_HARD_CLOSED_MODULES[known] || []).includes(module as ModuleKey);
+}
 
 /** المالية مفتوحة للدور ده ولا لأ — بغض النظر عن أي صلاحية مفتوحة للحساب. */
 export function isFinanceOpenToRole(role: UserRole | null | undefined): boolean {
@@ -228,6 +249,8 @@ export function canAccessModule(
   if (FINANCE_MODULES.includes(module as ModuleKey) && FINANCE_HARD_CLOSED_ROLES.includes(profile.role)) {
     return false;
   }
+  // قفلة نهائية على الدور: استثناء الحساب ما بيفتحهاش.
+  if (isModuleHardClosedForRole(profile.role, module)) return false;
   // The general manager's own account is never restricted by an override.
   if (profile.role === 'general_manager' || isOfficeIdentityProfile(profile)) return Boolean(PERMISSION_MATRIX[module as ModuleKey]);
   // Per-account override from the hub wins over the role defaults.
