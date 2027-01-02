@@ -950,7 +950,30 @@ export async function hubPairDeviceAt(
       return { kind: 'wrong_reply', hubUrl: base, status: res.status, message: attemptLabel('wrong_reply') };
     }
     if (res.status === 200 && body?.success) {
-      if (body.deviceToken) saveDeviceToken(String(body.deviceToken));
+      // الربط ما يبقاش «تم» غير لما التوكن يتكتب فعلًا على الجهاز ويتقرأ تاني.
+      // قبل كده المكتب كان بيرد success من غير توكن، والشاشة تقول «تم الربط»،
+      // والجهاز يفضل «غير مربوط» ودوره مجهول والبيانات تنزل وتترمي.
+      const issued = String(body.deviceToken || '').trim();
+      if (!issued) {
+        return {
+          kind: 'rejected',
+          hubUrl: base,
+          status: res.status,
+          message: 'المكتب قبل الربط بس ما رجّعش توكن للجهاز — اطلب كود جديد من المكتب وأعد الربط.',
+        };
+      }
+      saveDeviceToken(issued);
+      // تأكيد القراءة من نفس المصدر اللي التطبيق بيقرا منه (المخزن المشفّر على التليفون).
+      if (isSecureStoreAvailable()) await writeSecure('token', issued);
+      const stored = String(readHubIdentity()?.token || '').trim();
+      if (!stored) {
+        return {
+          kind: 'rejected',
+          hubUrl: base,
+          status: res.status,
+          message: 'التوكن ما اتخزنش على الجهاز — التخزين المشفّر ما ردّش. اقفل البرنامج وافتحه وأعد الربط.',
+        };
+      }
       const profileBody = body.profile || {};
       const role = normalizeRole(profileBody.role);
       return {

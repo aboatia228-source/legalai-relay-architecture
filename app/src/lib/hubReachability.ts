@@ -5,6 +5,7 @@
  * باين: مفيش إنترنت؟ Tailscale مقفول؟ العنوان غلط؟ التوكن مرفوض؟ المكتب
  * بيرد بخطأ؟ الدالة دي بتسأل المكتب سؤال واحد صغير وبترجّع سبب محدد بالعربي.
  */
+import { readHubIdentity } from '../auth/hubClient';
 import { getHubBaseUrl } from './hubEndpoint';
 
 export interface HubReachability {
@@ -51,11 +52,15 @@ export function readHubReachability(): HubReachability | null {
  * توكن على الجهاز لسه)، unknown (مردش أو رد بشكل مش مفهوم).
  */
 async function proveHubIdentity(base: string): Promise<{ kind: 'confirmed' | 'rejected' | 'no-token' | 'unknown'; status: number; detail: string; version?: string }> {
+  // الهوية من نفس المصدر اللي التطبيق بيسحب بيه: على التليفون التوكن في
+  // التخزين المشفّر مش في localStorage. القراءة القديمة من localStorage بس
+  // كانت بتقول «مفيش توكن» على جهاز مربوط فعلًا — تقرير بيكدب.
   let token = '';
   let deviceId = '';
   try {
-    token = String(localStorage.getItem('legalai_device_token') || localStorage.getItem('legalai_auth_token') || '').trim();
-    deviceId = String(localStorage.getItem('legalai_device_id') || '').trim();
+    const identity = readHubIdentity();
+    token = String(identity?.token || '').trim();
+    deviceId = String(identity?.deviceId || '').trim();
   } catch {
     /* التخزين مش متاح */
   }

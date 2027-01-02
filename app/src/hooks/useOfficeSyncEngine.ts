@@ -1890,6 +1890,28 @@ export function useOfficeSyncEngine({
               totalReceived += ingestIncomingOfficeData(fullJson, { notifyOnNew: false, sourceHint: 'mobile' });
               shortCollections = short;
               fullPullDone = true;
+              // السحبة الكاملة ما حلّتش النقص: البيانات بتوصل وبتترمي. لازم نقول
+              // السبب ونقف، بدل حلقة سحب كل ثانية بتزوّد إصدار المكتب وتولّد
+              // تعارضات من غير ما المستخدم يشوف حاجة.
+              const afterFull: Record<string, number> = {
+                clients: clientsRef.current?.length || 0,
+                cases: casesRef.current?.length || 0,
+                sessions: sessionsRef.current?.length || 0,
+                documents: (collectSyncedDocsForSnapshot() || []).length,
+                notes: notesRef.current?.length || 0,
+                financeTransactions: financeRef.current?.length || 0,
+              };
+              const stillShort = Object.keys(afterFull).filter(
+                (key) => Number(hubCounts[key]) > afterFull[key]
+              );
+              if (stillShort.length) {
+                const hubTotal = stillShort.reduce((sum, key) => sum + Number(hubCounts[key] || 0), 0);
+                syncErrors.push(
+                  `المكتب بعت ${hubTotal} سجل (${stillShort.join(', ')}) والجهاز خزّن 0 — ` +
+                    'الجهاز مالوش دور/بروفايل معروف، فالبيانات بتوصل وبتترمي. أعد الربط من المكتب.'
+                );
+                syncPausedUntilRef.current = Date.now() + 5 * 60 * 1000;
+              }
             }
           }
           // بايتات المستندات بتيجي في طلب منفصل: المزامنة نفسها ميتاداتا صغيرة،

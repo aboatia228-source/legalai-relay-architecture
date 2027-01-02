@@ -46,6 +46,12 @@ export const PairingForm: React.FC<Props> = ({ onPaired, intro, beforeSubmit }) 
         lines.push(result);
         setAttempts([...lines]);
         if (result.kind === 'ok') {
+          // «تم الربط» معناها توكن على الجهاز فعلًا. لو المكتب قال تم وما فيش
+          // توكن، الجهاز هيفضل «غير مربوط» ودوره مجهول — فمنقولش تم.
+          if (!String(result.deviceToken || '').trim()) {
+            setError('المكتب قبل الربط بس ما رجّعش توكن للجهاز. اطلب كود جديد وأعد الربط.');
+            return;
+          }
           onPaired();
           return;
         }
